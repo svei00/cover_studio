@@ -32,7 +32,9 @@ from core.annotate.model import (
     Stroke,
     TextLabel,
 )
-from core.annotate.primitives import arrow_path, bracket_tip_item, curve_apex, label_box, step_extent, stroke_curve
+from core.annotate.primitives import (
+    arrow_path, bracket_tip_item, curve_apex, label_box, marker_arrow_path, marker_route_arrow, step_extent, stroke_curve,
+)
 
 Point = tuple[float, float]
 
@@ -107,6 +109,11 @@ def _contains(rect: Rect, p: Point) -> bool:
 Arrows = Mapping[str, tuple[Point, Point]]   # id de marcador -> (inicio, punta) de su flecha
 
 
+def _distance_to_path(p: Point, path: Sequence[Point]) -> float:
+    """Distancia del punto a un camino de varios tramos (el de una flecha con codo o curva)."""
+    return min(distance_to_segment(p, a, b) for a, b in zip(path, path[1:]))
+
+
 def hit_item(
     item: Annotation, p: Point, tol: float, scale: float, arrows: Arrows | None = None
 ) -> bool:
@@ -114,7 +121,7 @@ def hit_item(
         outer = item.rect.inflate(tol)
         inner = item.rect.inflate(-tol)
         arrow = (arrows or {}).get(item.id)
-        if arrow is not None and distance_to_segment(p, arrow[0], arrow[1]) <= tol:
+        if arrow is not None and _distance_to_path(p, marker_arrow_path(item, *arrow)) <= tol:
             return True   # la flecha del marcador tambien cuenta
         if item.rect.w <= 2 * tol or item.rect.h <= 2 * tol:
             return _contains(outer, p)
@@ -216,6 +223,9 @@ def item_handles(item: Annotation, arrows: Arrows | None = None) -> dict[Handle,
         arrow = (arrows or {}).get(item.id)
         if arrow is not None:
             handles[Handle.START], handles[Handle.END] = arrow
+            routed = marker_route_arrow(item, *arrow)
+            if (mid := z_middle_handle(routed) or curve_middle_handle(routed)) is not None:
+                handles[Handle.MID] = mid   # doblar la curva o mover el tramo del medio de la Z
         return handles
     if isinstance(item, (Redaction, Highlight, Spotlight, ImageOverlay)):
         return rect_handles(item.rect)
@@ -327,7 +337,7 @@ def hit_marker_part(m: Marker, p: Point, tol: float, arrows: Arrows | None = Non
     arrow = (arrows or {}).get(m.id)
     if arrow is None:
         return None
-    d_arrow = distance_to_segment(p, arrow[0], arrow[1])
+    d_arrow = _distance_to_path(p, marker_arrow_path(m, *arrow))
     return "arrow" if d_arrow <= tol and d_arrow < _distance_to_border(m.rect, p) else None
 
 
@@ -389,6 +399,25 @@ def move_item(
     return item
 
 
+def _drag_route_handle(a: Arrow, p: Point) -> Arrow:
+    """El asa del medio de una flecha: en la Z mueve el tramo del medio (`elbow_split`); en la curva doblan el arco (`curve_bend`).
+    Sin asa del medio (recta o L) no cambia nada."""
+    if z_middle_handle(a) is not None:
+        (x1, y1), (x2, y2) = a.start, a.end
+        split = (p[1] - y1) / (y2 - y1) if a.elbow_vertical_first else (p[0] - x1) / (x2 - x1)
+        split = min(1.0, max(0.0, split))
+        return replace(a, elbow_split=0.5 if abs(split - 0.5) < MID_SNAP else split)
+    if curve_middle_handle(a) is not None:
+        # el punto arrastrado es la mitad del arco: su desvio perpendicular es la mitad del de la curva
+        (x1, y1), (x2, y2) = a.start, a.end
+        dx, dy = x2 - x1, y2 - y1
+        along = (p[0] - (x1 + x2) / 2) * -dy + (p[1] - (y1 + y2) / 2) * dx
+        bend = 2 * along / (dx * dx + dy * dy)
+        bend = max(-style.MAX_CURVE_BEND, min(style.MAX_CURVE_BEND, bend))
+        return replace(a, curve_bend=0.0 if abs(bend) < style.CURVE_SNAP else bend)
+    return a
+
+
 def resize_item(
     item: Annotation, handle: Handle, p: Point, min_size: float = 4.0, arrows: Arrows | None = None, free: bool = False
 ) -> Annotation:
@@ -407,6 +436,14 @@ def resize_item(
         else:
             tip = p
         return replace(item, arrow_start=start, arrow_tip=tip)
+    if isinstance(item, Marker) and handle is Handle.MID:
+        arrow = (arrows or {}).get(item.id)
+        if arrow is None:
+            return item
+        dragged = _drag_route_handle(marker_route_arrow(item, *arrow), p)
+        # arrastrar el asa fija la flecha donde esta (como arrastrar una de sus puntas) y cambia su trazado
+        return replace(item, arrow_start=arrow[0], arrow_tip=arrow[1], arrow_elbow_split=dragged.elbow_split,
+                       arrow_curve_bend=dragged.curve_bend)
     if isinstance(item, Bracket):
         if handle is Handle.START:
             return replace(item, start=p)
@@ -425,19 +462,8 @@ def resize_item(
             return replace(item, start=p)
         if handle is Handle.END:
             return replace(item, end=p)
-        if handle is Handle.MID and z_middle_handle(item) is not None:
-            (x1, y1), (x2, y2) = item.start, item.end
-            split = (p[1] - y1) / (y2 - y1) if item.elbow_vertical_first else (p[0] - x1) / (x2 - x1)
-            split = min(1.0, max(0.0, split))
-            return replace(item, elbow_split=0.5 if abs(split - 0.5) < MID_SNAP else split)
-        if handle is Handle.MID and curve_middle_handle(item) is not None:
-            # el punto arrastrado es la mitad del arco: su desvio perpendicular es la mitad del de la curva
-            (x1, y1), (x2, y2) = item.start, item.end
-            dx, dy = x2 - x1, y2 - y1
-            along = (p[0] - (x1 + x2) / 2) * -dy + (p[1] - (y1 + y2) / 2) * dx
-            bend = 2 * along / (dx * dx + dy * dy)
-            bend = max(-style.MAX_CURVE_BEND, min(style.MAX_CURVE_BEND, bend))
-            return replace(item, curve_bend=0.0 if abs(bend) < style.CURVE_SNAP else bend)
+        if handle is Handle.MID:
+            return _drag_route_handle(item, p)
         return item
     if isinstance(item, Magnifier):
         return _resize_lens(item, handle, p, min_size)

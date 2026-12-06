@@ -455,6 +455,19 @@ def marker_arrow(m: Marker, doc: AnnotationDoc, scale: float) -> tuple[Point, Po
     return _marker_arrow_points(m.rect, side, scale, marker_arrow_length_factor(m))
 
 
+def marker_route_arrow(m: Marker, start: Point, tip: Point) -> Arrow:
+    """Una `Arrow` con el trazado de la flecha del marcador entre `start` y `tip`: asi el marcador reutiliza tal cual la geometria
+    del codo y la curva de la flecha suelta (`arrow_path`) y sus asas (`edit`)."""
+    return Arrow(
+        m.id, start, tip, route=m.arrow_route, elbow_vertical_first=m.arrow_elbow_vertical_first, elbow_z=m.arrow_elbow_z,
+        elbow_split=m.arrow_elbow_split, curve_bend=m.arrow_curve_bend)
+
+
+def marker_arrow_path(m: Marker, start: Point, tip: Point) -> list[Point]:
+    """Puntos por los que pasa la flecha del marcador de `start` a `tip` (2 si va recta)."""
+    return arrow_path(marker_route_arrow(m, start, tip))
+
+
 def _arrow_box(rect: Rect, side: ArrowSide, scale: float, length_factor: float = 1.0) -> Rect:
     start, tip = _marker_arrow_points(rect, side, scale, length_factor)
     x0, x1 = sorted((start[0], tip[0]))
@@ -534,8 +547,8 @@ def marker_primitives(
             start, tip = _marker_arrow_points(m.rect, side, scale, marker_arrow_length_factor(m))
         out.extend(_line_parts(
             start, tip, scale, m.glow, arrow_color, glow_color, m.arrow_width, glow_strength=m.glow_strength,
-            glow_size=m.glow_size, body=m.arrow_body, head_size=m.arrow_head_size, shadow=m.arrow_shadow,
-            shadow_strength=m.arrow_shadow_strength))
+            glow_size=m.glow_size, path=marker_arrow_path(m, start, tip), body=m.arrow_body, head_size=m.arrow_head_size,
+            shadow=m.arrow_shadow, shadow_strength=m.arrow_shadow_strength))
     return out
 
 

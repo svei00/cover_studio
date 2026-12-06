@@ -897,8 +897,19 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
   herramienta Marcador crea la dinamica (`DYNAMIC_*`); Recuadro y `Marcador sin flecha` no. La flecha AUTOMATICA se alarga con
   `marker_arrow_length_factor` (raiz del tamano relativo de la punta, minimo 1) y `resolve_arrow_side` pide ese espacio. Panel: Cuerpo,
   Grosor, Tamano de la punta y Sombra (solo si hay flecha); cambiar el cuerpo es UN paso y reacomoda grosor y punta si eran de fabrica
-  (`_on_marker_body_changed`). Tests: `tests/test_annotate_marker_arrow_shape.py`. **Sigue sin curva ni codo en la flecha del Marcador**
-  (su flecha es un segmento `(inicio, punta)` para la seleccion y las asas; llevarlo a un camino toca `edit.py` y el controlador).
+  (`_on_marker_body_changed`). Tests: `tests/test_annotate_marker_arrow_shape.py`. Curva y codo: ver el punto siguiente.
+- **Trazado de la flecha del Marcador (2026-12-05)**: `Marker` suma `arrow_route` (`ConnectorRoute`: recta, con codo L/Z o curva),
+  `arrow_elbow_vertical_first`, `arrow_elbow_z`, `arrow_elbow_split` y `arrow_curve_bend` (los mismos de `Arrow`; por defecto recta, un
+  proyecto viejo abre identico; `io` cae al valor de siempre si el dato es invalido). NO se duplico la geometria: `primitives.marker_route_arrow(m,
+  start, tip)` arma una `Arrow` temporal con esos campos y `marker_arrow_path` le pide su camino a `arrow_path`; `marker_primitives` pasa ese
+  camino a `_line_parts` (que ya recorta el palo, hace el cuerpo conico y la sombra sobre cualquier camino). La flecha SIGUE guardandose como
+  `(inicio, punta)` (`Arrows` en `edit`): el camino sale de esos dos puntos mas los campos de trazado. `edit`: el clic en la flecha mide la
+  distancia al CAMINO (`_distance_to_path`, no a la cuerda), y el marcador suma el asa `Handle.MID` (apice de la curva o tramo del medio
+  de la Z, las mismas funciones que la flecha suelta) cuyo arrastre (`_drag_route_handle`, compartido con `Arrow`) cambia `arrow_curve_bend`
+  o `arrow_elbow_split` y deja la flecha como PROPIA (fija inicio y punta donde estaban). Panel: Trazado, Curvatura, Forma del codo, Tramo
+  del medio y "salir en vertical", cada uno solo cuando aplica. La flecha AUTOMATICA es horizontal o vertical, asi que un codo sobre ella se ve
+  recto hasta que se mueve la punta (lo dice el tooltip del Trazado; el texto de ayuda de la pagina no se alarga porque un texto largo ahi agranda el piso de alto de todo el panel y rompe `test_el_panel_tiene_scroll...`). La herramienta Marcador sigue creando la flecha recta. Tests:
+  `tests/test_annotate_marker_arrow_route.py`.
 - No hecho: asa de arrastre para el grosor o la punta en el lienzo; curva con dos asas (Bezier
   cubica) para formas en S.
 

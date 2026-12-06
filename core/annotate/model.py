@@ -178,6 +178,12 @@ class Marker:
     arrow_head_size: float = 1.0                   # multiplicador del tamano de la punta
     arrow_shadow: bool = False                     # sombra suave debajo de la flecha
     arrow_shadow_strength: float = 1.0
+    # trazado de la flecha: los mismos rasgos que `Arrow` (recta, con codo L o Z, o curva); por defecto recta, la de siempre
+    arrow_route: ConnectorRoute = ConnectorRoute.STRAIGHT
+    arrow_elbow_vertical_first: bool = False
+    arrow_elbow_z: bool = False
+    arrow_elbow_split: float = 0.5
+    arrow_curve_bend: float = DEFAULT_CURVE_BEND
 
     @property
     def custom_arrow(self) -> bool:

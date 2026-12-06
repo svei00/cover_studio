@@ -250,7 +250,9 @@ def item_to_dict(item: Annotation) -> dict:
                 "glow_strength": item.glow_strength, "glow_size": item.glow_size,
                 "arrow_body": item.arrow_body.value, "arrow_width": item.arrow_width,
                 "arrow_head_size": item.arrow_head_size, "arrow_shadow": item.arrow_shadow,
-                "arrow_shadow_strength": item.arrow_shadow_strength}
+                "arrow_shadow_strength": item.arrow_shadow_strength, "arrow_route": item.arrow_route.value,
+                "arrow_elbow_vertical_first": item.arrow_elbow_vertical_first, "arrow_elbow_z": item.arrow_elbow_z,
+                "arrow_elbow_split": item.arrow_elbow_split, "arrow_curve_bend": item.arrow_curve_bend}
     if isinstance(item, Arrow):
         return {"type": "arrow", "id": item.id, "start": list(item.start),
                 "end": list(item.end), "glow": item.glow, "color": item.color,
@@ -335,6 +337,11 @@ def item_from_dict(data: dict) -> Annotation:
                 _number_or_default(data.get("arrow_head_size"), MIN_HEAD_SIZE, MAX_HEAD_SIZE, 1.0),
                 data.get("arrow_shadow") is True,
                 _number_or_default(data.get("arrow_shadow_strength"), MIN_ARROW_SHADOW, MAX_ARROW_SHADOW, 1.0),
+                _enum_or_default(ConnectorRoute, data.get("arrow_route"), ConnectorRoute.STRAIGHT),
+                data.get("arrow_elbow_vertical_first") is True,
+                data.get("arrow_elbow_z") is True,
+                _number_or_default(data.get("arrow_elbow_split"), 0.0, 1.0, 0.5),
+                _number_or_default(data.get("arrow_curve_bend"), -MAX_CURVE_BEND, MAX_CURVE_BEND, DEFAULT_CURVE_BEND),
             )
         if kind == "arrow":
             return Arrow(

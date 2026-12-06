@@ -745,6 +745,39 @@ class PropertiesPanel(QWidget):
         self._marker_arrow_rows.append(self._field_row(
             form, "Tamano de la punta", self._marker_head_size, "arrow_head_size",
             lambda: self._marker_factory("arrow_head_size")))
+        self._marker_route = QComboBox()
+        for route, label in ARROW_ROUTE_LABELS.items():
+            self._marker_route.addItem(label, route.value)
+        self._marker_route.setToolTip("Con codo, mueve la punta para que no quede alineada con la cola; el asa del medio dobla la curva o la Z")
+        self._marker_route.currentIndexChanged.connect(
+            lambda _i: self._apply(arrow_route=ConnectorRoute(self._marker_route.currentData())))
+        self._marker_arrow_rows.append(self._field_row(
+            form, "Trazado de la flecha", self._marker_route, "arrow_route", ConnectorRoute.STRAIGHT))
+        self._marker_bend = QSpinBox()
+        self._marker_bend.setRange(-round(MAX_CURVE_BEND * 100), round(MAX_CURVE_BEND * 100))
+        self._marker_bend.setSingleStep(5)
+        self._marker_bend.setSuffix(" %")
+        self._marker_bend.setToolTip("Cuanto se dobla el arco (el signo elige el lado). Tambien se arrastra el asa del medio")
+        self._marker_bend.valueChanged.connect(lambda v: self._apply(arrow_curve_bend=v / 100))
+        self._marker_bend_row = self._field_row(
+            form, "Curvatura", self._marker_bend, "arrow_curve_bend", DEFAULT_CURVE_BEND)
+        self._marker_shape = QComboBox()
+        self._marker_shape.addItem("L (una esquina)", "l")
+        self._marker_shape.addItem("Z (dos esquinas)", "z")
+        self._marker_shape.currentIndexChanged.connect(
+            lambda _i: self._apply(arrow_elbow_z=self._marker_shape.currentData() == "z"))
+        self._marker_shape_row = self._field_row(form, "Forma del codo", self._marker_shape, "arrow_elbow_z", False)
+        self._marker_split = QSpinBox()
+        self._marker_split.setRange(0, 100)
+        self._marker_split.setSuffix(" %")
+        self._marker_split.setToolTip("Donde queda el tramo del medio de la Z, a lo largo del recorrido")
+        self._marker_split.valueChanged.connect(lambda v: self._apply(arrow_elbow_split=v / 100))
+        self._marker_split_row = self._field_row(form, "Tramo del medio", self._marker_split, "arrow_elbow_split", 0.5)
+        self._marker_vertical_first = QCheckBox("Codo: salir en vertical")
+        self._marker_vertical_first.setToolTip(
+            "Por defecto el codo sale en horizontal; esto lo invierte (en la Z, el tramo del medio pasa a ser horizontal)")
+        self._marker_vertical_first.toggled.connect(lambda on: self._apply(arrow_elbow_vertical_first=on))
+        form.addRow(self._marker_vertical_first)
         self._marker_shadow = QCheckBox("Sombra suave en la flecha")
         self._marker_shadow.setToolTip("Una sombra tenue debajo de la flecha (distinta del resplandor) para que parezca flotar")
         self._marker_shadow.toggled.connect(lambda on: self._apply(arrow_shadow=on))
@@ -1526,11 +1559,24 @@ class PropertiesPanel(QWidget):
                     self._marker_arrow_width.setValue(item.arrow_width)
                 if self._marker_head_size.value() != round(item.arrow_head_size * 100):
                     self._marker_head_size.setValue(round(item.arrow_head_size * 100))
+                self._set_combo(self._marker_route, item.arrow_route.value)
+                if self._marker_bend.value() != round(item.arrow_curve_bend * 100):
+                    self._marker_bend.setValue(round(item.arrow_curve_bend * 100))
+                self._marker_vertical_first.setChecked(item.arrow_elbow_vertical_first)
+                self._set_combo(self._marker_shape, "z" if item.arrow_elbow_z else "l")
+                if self._marker_split.value() != round(item.arrow_elbow_split * 100):
+                    self._marker_split.setValue(round(item.arrow_elbow_split * 100))
                 self._marker_shadow.setChecked(item.arrow_shadow)
                 if self._marker_shadow_strength.value() != round(item.arrow_shadow_strength * 100):
                     self._marker_shadow_strength.setValue(round(item.arrow_shadow_strength * 100))
                 for row in self._marker_arrow_rows:
                     self._marker_form.setRowVisible(row, has_arrow)
+                curve = has_arrow and item.arrow_route is ConnectorRoute.CURVE
+                elbow = has_arrow and item.arrow_route is ConnectorRoute.ELBOW
+                self._marker_form.setRowVisible(self._marker_bend_row, curve)
+                self._marker_form.setRowVisible(self._marker_shape_row, elbow)
+                self._marker_form.setRowVisible(self._marker_split_row, elbow and item.arrow_elbow_z)
+                self._marker_form.setRowVisible(self._marker_vertical_first, elbow)
                 self._marker_form.setRowVisible(self._marker_shadow, has_arrow)
                 self._marker_form.setRowVisible(self._marker_shadow_row, has_arrow and item.arrow_shadow)
                 self._marker_stroke.set_value(item.stroke_color or pal.marker, item.stroke_color is not None)
