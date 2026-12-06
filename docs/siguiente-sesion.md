@@ -68,12 +68,9 @@ Al empezar: corre `git status` y `git log --oneline -5`, y la suite completa.
 - **Hay una sesion WEB (Claude Code en la web) que tambien commitea sola** (autor "Claude", sin pedirlo; p. ej. `03a0818`..`ed7d41a`). Antes de
   trabajar, `git log --format='%h %an %s' -10` para ver si hay commits que no conoces y lee lo que documentaron; si el remoto avanzo mientras
   tienes commits locales sin subir, hay que integrar (`git pull --rebase`) antes de empujar.
-- **Commits: no los hagas tu** (salvo que el pida otra cosa, como la correccion del commit del TRUNC, que
-  si autorizo explicitamente, incluido el force push). Dale los comandos en bloques ```bash``` separados.
-  Mensaje en ingles o espanol claro, **sin Co-Authored-By** (lo pidio explicitamente). **Despues de que el
-  diga que commiteo, VERIFICA con `git status` y `git show --stat HEAD`**: dos veces no habia commiteado (o el
-  commit cayo en otro lado / llevaba otro mensaje); una vez un commit de otra sesion (mensaje de TRUNC) arrastro
-  archivos del lapiz.
+- **Todo va a `main` (orden del 2026-12-05):** haz el commit y el push tu mismo, sin ramas aparte (si la sesion arranca en un
+  worktree, al terminar avanza `main` y empuja: su app corre desde `D:\repos\cover_studio`). Mensaje corto en texto plano, sin
+  Co-Authored-By.
 - Verifica con tests Y mirando el resultado en la ventana REAL (ver trampas). Si algo se puede medir, mide.
 - No repitas lo ya decidido ni vuelvas a ofrecer opciones que descarto.
 

@@ -95,6 +95,7 @@ STICKY_TOOLS = frozenset({
     Tool.MARKER, Tool.MARKER_PLAIN, Tool.HIGHLIGHT, Tool.ARROW, Tool.LINE, Tool.BRACKET, Tool.PEN, Tool.PEN_MARKER, Tool.STEP,
     Tool.CHECK, Tool.CROSS, Tool.ICON, Tool.EMOJI, Tool.REDACT, Tool.LENS,
 })
+DUPLICATE_OFFSET = 16.0   # cuanto se corre una copia (CTRL + D), en px a escala 1
 MAX_LIVE_POINTS = 20000   # puntos del mouse que se guardan mientras se dibuja un trazo (el resto se ignora)
 
 _HANDLE_CURSORS = {
@@ -938,6 +939,21 @@ class EditController(QObject):
         if hit not in self._selected:
             self.select(hit)
         return True
+
+    def duplicate_selected(self) -> None:
+        """CTRL + D: copia lo seleccionado un poco corrido (con todo lo que se le haya cambiado), en UN paso de deshacer, y deja
+        seleccionadas las copias (repetir va haciendo una escalera). Vuelve a Seleccionar para poder moverlas."""
+        if self.doc is None or self._mode is not None:
+            return
+        copies = edit.duplicate_items(self.doc.items, self.selected_items(), DUPLICATE_OFFSET * self.scale())
+        if not copies:
+            return
+        self.set_tool(Tool.SELECT)
+        self.stack.beginMacro("Duplicar")
+        for copy in copies:
+            self.stack.push(_AddCommand(self, copy))
+        self.stack.endMacro()
+        self.select_many([copy.id for copy in copies])
 
     def delete_selected(self) -> None:
         if self.doc is None:

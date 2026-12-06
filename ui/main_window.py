@@ -305,6 +305,7 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(QLabel("Titulo"))
         self.title_edit = QPlainTextEdit()
+        self.title_edit.setTabChangesFocus(True)   # TAB pasa al siguiente campo en vez de meter un tabulador
         self.title_edit.setMaximumHeight(70)
         self.title_edit.textChanged.connect(self._on_title_changed)
         layout.addWidget(self.title_edit)

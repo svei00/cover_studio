@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 CUSTOM_COLORS_FILE = "custom_colors.json"
+ANNOTATE_FILE = "annotate.json"   # preferencias de la pestana Anotar
 MAX_CUSTOM_COLORS = 16   # los espacios de "colores personalizados" del selector de color de Qt
 _HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -82,4 +83,25 @@ def save_custom_colors(colors: Sequence[str | None], path: Path | None = None) -
     clean += [None] * (MAX_CUSTOM_COLORS - len(clean))
     payload = json.dumps({"version": 1, "custom_colors": clean}, indent=2, ensure_ascii=False)
     write_text_atomic(path, payload, "los colores personalizados")
+    return path
+
+
+def load_last_copy_dir(path: Path | None = None) -> Path | None:
+    """La ultima carpeta donde se guardo la copia anotada de una captura pegada; None si no hay, si ya no existe o si el
+    archivo esta danado (nunca falla)."""
+    try:
+        data = json.loads((path or user_data_dir() / ANNOTATE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    value = data.get("last_copy_dir") if isinstance(data, dict) else None
+    if not isinstance(value, str) or not value:
+        return None
+    folder = Path(value)
+    return folder if folder.is_dir() else None
+
+
+def save_last_copy_dir(folder: Path, path: Path | None = None) -> Path:
+    path = path or user_data_dir() / ANNOTATE_FILE
+    payload = json.dumps({"version": 1, "last_copy_dir": str(folder)}, indent=2, ensure_ascii=False)
+    write_text_atomic(path, payload, "la ultima carpeta de copias")
     return path

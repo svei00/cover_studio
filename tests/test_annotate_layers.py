@@ -241,7 +241,7 @@ def test_menu_de_una_anotacion_tiene_orden_y_borrar(tab):
     tab.controller.changed.emit()
     tab.controller.select("m2")
     acts = _actions(build_context_menu(tab.controller))
-    assert set(acts) == {o.value for o, _ in ORDER_ACTIONS} | {"delete"}
+    assert set(acts) == {o.value for o, _ in ORDER_ACTIONS} | {"duplicate", "delete"}
     assert all(acts[o.value].isEnabled() for o, _ in ORDER_ACTIONS) and acts["delete"].text() == "Borrar"
     tab.controller.select("m3")                                       # la de arriba
     acts = _actions(build_context_menu(tab.controller))

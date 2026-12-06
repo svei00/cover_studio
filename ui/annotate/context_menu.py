@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QMenu, QWidget
 
 from core.annotate import overlay as overlay_geometry
 from core.annotate.layers import Order
-from core.annotate.model import ImageOverlay
+from core.annotate.model import ImageOverlay, Spotlight
 from ui.annotate.controller import EditController
 
 ORDER_ACTIONS: tuple[tuple[Order, str], ...] = (
@@ -44,6 +44,10 @@ def build_context_menu(controller: EditController, parent: QWidget | None = None
         action.setEnabled(controller.can_reorder(mode))
         action.triggered.connect(lambda _checked=False, m=mode: controller.reorder_selected(m))
     menu.addSeparator()
+    duplicate = menu.addAction("Duplicar	Ctrl+D")
+    duplicate.setData("duplicate")
+    duplicate.setEnabled(any(not isinstance(i, Spotlight) for i in items))
+    duplicate.triggered.connect(controller.duplicate_selected)
     delete = menu.addAction("Borrar" if len(items) == 1 else f"Borrar ({len(items)})")
     delete.setData("delete")
     delete.triggered.connect(controller.delete_selected)

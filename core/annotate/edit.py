@@ -76,6 +76,24 @@ def next_step_number(items: Sequence[Annotation]) -> int:
     return max((i.number for i in items if isinstance(i, StepBadge)), default=0) + 1
 
 
+def duplicate_items(items: Sequence[Annotation], selected: Sequence[Annotation], offset: float) -> list[Annotation]:
+    """Copias de `selected` (en su orden de apilado) corridas `offset` px abajo y a la derecha, con ids nuevos; un paso toma el
+    numero siguiente. El foco no se duplica: solo hay uno por captura. `items` son todas las del documento."""
+    chosen = {i.id for i in selected}
+    everything = list(items)
+    copies: list[Annotation] = []
+    for item in items:
+        if item.id not in chosen or isinstance(item, Spotlight):
+            continue
+        changes: dict = {"id": new_id(everything)}
+        if isinstance(item, StepBadge):
+            changes["number"] = next_step_number(everything)
+        copy = move_item(replace(item, **changes), offset, offset)
+        everything.append(copy)
+        copies.append(copy)
+    return copies
+
+
 def find_index(items: Sequence[Annotation], item_id: str) -> int | None:
     for index, item in enumerate(items):
         if item.id == item_id:

@@ -8,8 +8,8 @@ import time
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import QSize, QStandardPaths, Qt, Signal
-from PySide6.QtGui import QAction, QGuiApplication, QImage, QKeySequence, QShortcut
+from PySide6.QtCore import QSize, QStandardPaths, Qt, QUrl, Signal
+from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication, QImage, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -35,6 +35,7 @@ from core.annotate.emoji import emoji_images
 from core.annotate.errors import AnnotateError
 from core.annotate.io import load_doc, save_doc, sidecar_path
 from core.annotate.model import AnnotationDoc, IconKind, ImageOverlay, Magnifier, Redaction
+from core.annotate.naming import annotated_name
 from core.annotate.primitives import build_primitives
 from core.annotate.raster import (
     active_spotlight,
@@ -49,6 +50,7 @@ from core.annotate.raster import (
 from core.annotate.upscale import FACTORS, save_upscaled, scaled_output_path
 from core.annotate.svg import default_output_path, export_png, export_svg, render_bytes
 from core.geometry import SUPPORTED_PHOTO_SUFFIXES, GeometryError
+from core.user_settings import UserSettingsError, load_last_copy_dir, save_last_copy_dir
 from ui.annotate.blank_dialog import BlankCanvasDialog
 from ui.annotate.canvas import ZOOM_BUTTON_STEP, AnnotateCanvas
 from ui.annotate.controller import STICKY_TOOLS, EditController, Tool
@@ -118,6 +120,17 @@ class AnnotateTab(QWidget):
         self.export_btn = QPushButton("Exportar PNG...")
         self.export_btn.setEnabled(False)
         self.export_btn.clicked.connect(self._on_export_clicked)
+        self.copy_save_btn = QPushButton("Guardar copia anotada")
+        self.copy_save_btn.setToolTip(
+            "CTRL + MAYUS + S: guarda <nombre>_anotada.png junto a la captura, sin preguntar. El original no se toca")
+        self.copy_save_btn.setEnabled(False)
+        self.copy_save_btn.clicked.connect(self.save_annotated_copy)
+        self.open_folder_btn = QPushButton("Abrir carpeta")
+        self.open_folder_btn.setToolTip("Abre la carpeta de la ultima copia anotada")
+        self.open_folder_btn.setVisible(False)
+        self.open_folder_btn.clicked.connect(self.open_copy_folder)
+        self._copy_folder: Path | None = None                 # carpeta de la ultima copia guardada
+        self._copy_targets: dict[Path, Path] = {}             # captura pegada -> donde se eligio guardar su copia
         self.scale_btn = QPushButton("Escalar")
         self.scale_btn.setToolTip(
             "Agranda la captura ORIGINAL (sin anotaciones) con remuestreo Lanczos y un poco de nitidez y la guarda "
@@ -145,10 +158,10 @@ class AnnotateTab(QWidget):
         bar.addWidget(self.open_btn)
         bar.addWidget(self.paste_btn)
         bar.addWidget(self.info_label, stretch=1)
-        bar.addWidget(self.svg_checkbox)
         bar.addWidget(self.save_btn)
         bar.addWidget(self.copy_btn)
         bar.addWidget(self.export_btn)
+        bar.addWidget(self.copy_save_btn)
         bar.addWidget(self.scale_btn)
 
         self.controller = EditController(self)
@@ -236,6 +249,8 @@ class AnnotateTab(QWidget):
         zoom_row = QHBoxLayout()
         for widget in (self.fit_btn, self.actual_btn, self.zoom_label):
             zoom_row.addWidget(widget)
+        zoom_row.addWidget(self.svg_checkbox)
+        zoom_row.addWidget(self.open_folder_btn)   # abajo: la barra de arriba no tiene sitio en pantallas de 1366
         zoom_row.addStretch(1)
         zoom_row.addWidget(zoom_hint)
         self.canvas.zoomChanged.connect(self._on_zoom_changed)
@@ -264,6 +279,8 @@ class AnnotateTab(QWidget):
                           (QKeySequence.StandardKey.Undo, self.controller.undo),
                           (QKeySequence.StandardKey.Redo, self.controller.redo),
                           (QKeySequence.StandardKey.Save, self.save_project),
+                          (QKeySequence("Ctrl+Shift+S"), self.save_annotated_copy),
+                          (QKeySequence("Ctrl+D"), self.controller.duplicate_selected),
                           (QKeySequence.StandardKey.Copy, self.copy_to_clipboard),
                           (QKeySequence.StandardKey.SelectAll, self.controller.select_all),
                           (QKeySequence("Ctrl+0"), self.canvas.fit),
@@ -422,6 +439,62 @@ class AnnotateTab(QWidget):
         self.statusMessage.emit(f"Proyecto guardado en {path}")
         return True
 
+    def save_annotated_copy(self) -> bool:
+        """Guarda `<nombre>_anotada.png` junto a la captura, sin preguntar (reemplaza la copia anterior: es un derivado), y el
+        proyecto junto a la captura. Una captura pegada no tiene carpeta propia: la primera vez se elige donde."""
+        if self.doc is None:
+            return False
+        doc = self.doc
+        capture = doc.image_path
+        pasted = capture.parent.resolve() == captures_dir().resolve()
+        if pasted:
+            target = self._copy_targets.get(capture) or self._ask_copy_target(capture)
+            if target is None:
+                return False
+        else:
+            target = annotated_name(capture)
+        if target.resolve() == capture.resolve():
+            # abrio la propia copia: escribirla encima hornearia las anotaciones en su base y al reabrir saldrian dobles
+            QMessageBox.warning(
+                self, "Esta captura ya es una copia anotada",
+                f"{capture.name} es la que tienes abierta y no se sobrescribe. Abre la captura original para regenerar su copia.")
+            return False
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            export_png(doc, target)
+            save_doc(doc)
+        except GeometryError as exc:  # incluye AnnotateError
+            QApplication.restoreOverrideCursor()
+            QMessageBox.critical(self, "No se pudo guardar la copia anotada", str(exc))
+            return False
+        QApplication.restoreOverrideCursor()
+        self.controller.stack.setClean()
+        if pasted:
+            self._copy_targets[capture] = target
+            try:
+                save_last_copy_dir(target.parent)
+            except UserSettingsError:
+                pass   # no recordar la carpeta no es motivo para decir que no se guardo
+        self._copy_folder = target.parent
+        self.open_folder_btn.setVisible(True)
+        needed = required_padding(doc)
+        extra = f" - Aviso: algo se recorta en el borde; agrega {needed} px de margen" if needed > doc.padding else ""
+        self.statusMessage.emit(f"Guardado: {target.name} (en {target.parent}){extra}")
+        return True
+
+    def _ask_copy_target(self, capture: Path) -> Path | None:
+        folder = load_last_copy_dir() or capture.parent
+        chosen, _ = QFileDialog.getSaveFileName(
+            self, "Guardar copia anotada", str(folder / annotated_name(capture).name), "PNG (*.png)")
+        if not chosen:
+            return None
+        target = Path(chosen)
+        return target if target.suffix.lower() == ".png" else target.with_name(f"{target.name}.png")
+
+    def open_copy_folder(self) -> None:
+        if self._copy_folder is not None:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._copy_folder)))
+
     def copy_to_clipboard(self) -> None:
         """Copia la captura anotada (con su margen) al portapapeles como imagen."""
         if self.doc is None:
@@ -568,6 +641,7 @@ class AnnotateTab(QWidget):
         self._frame_key = None
         self.canvas.reset_view()   # otra captura: se empieza ajustada
         self.export_btn.setEnabled(True)
+        self.copy_save_btn.setEnabled(True)
         for button in self.tool_buttons.values():
             button.setEnabled(True)
         self.save_btn.setEnabled(True)

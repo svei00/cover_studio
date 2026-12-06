@@ -58,6 +58,29 @@ Anota capturas de pantalla con la identidad visual de Excel Solutions.
    `<nombre>.original.png`.
 5. **Guardar proyecto** (`CTRL + S`) deja un `.anotar.json` junto a la captura; al
    volver a abrirla se recuperan las anotaciones.
+6. **Guardar copia anotada** (`CTRL + SHIFT + S`) escribe `<nombre>_anotada.png` junto a la
+   captura, sin preguntar, y guarda también el proyecto (ver abajo el contrato de nombres).
+7. **Duplicar** (`CTRL + D` o clic derecho) copia lo seleccionado, con sus cambios, un poco
+   corrido. `TAB` en los cuadros de texto pasa al siguiente campo.
+
+### Contrato de nombres: antes y después
+
+El editor del blog y los videos de antes/después dependen de estos nombres:
+
+| Archivo | Qué es |
+|---|---|
+| `<nombre>.<ext>` | "antes": la captura original, nunca se modifica al guardar la copia |
+| `<nombre>_anotada.png` | "después": la copia anotada; si ya existe se reemplaza |
+| `<nombre>.anotar.json` | las anotaciones, para volver a editar el original |
+
+- El nombre se conserva tal cual (acentos, espacios, mayúsculas). No se repite el sufijo
+  (`_anotada_anotada`), y un respaldo `<nombre>.original.png` cuenta como `<nombre>`.
+- Si abres la propia `_anotada`, no se sobrescribe: abre el original.
+- Una captura pegada con `CTRL + V` no tiene carpeta de post: la primera vez eliges dónde
+  guardar su copia, y se recuerda la última carpeta.
+- **Exportar PNG...** no cambió: su nombre sugerido es `<nombre>-anotada.png` (con guion) y el
+  editor del blog NO lo toma como copia anotada.
+- La portada de la pestaña Portada sigue siendo `<titulo>-cover.png`.
 
 **Colores:** por defecto son los de marca. Sin selección, el panel tiene la paleta del
 documento (recuadro, flecha, resplandor, marco de la lupa, paso numerado) y

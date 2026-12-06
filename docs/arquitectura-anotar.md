@@ -969,3 +969,20 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
   del sello seleccionado), Tamano, Sombra suave e Intensidad. Tests: `tests/test_annotate_emoji.py`.
 - **Limites**: en otro sistema el emoji se ve distinto (depende de la fuente); en un equipo sin fuente de emoji no se ve (la exportacion
   avisa solo por el vacio). Giro, espejo y opacidad no existen (no se pidieron).
+
+## Guardar copia anotada, duplicar y TAB (2026-12-06)
+
+- **Nombres** (`core/annotate/naming.py`, `annotated_name`): el contrato antes/despues esta en el README; el editor del blog prefiere
+  `<nombre>_anotada.<ext>`. `svg.default_output_path` (el sugerido de Exportar, `<nombre>-anotada.png`) se dejo como estaba.
+- **`AnnotateTab.save_annotated_copy`** (`CTRL + SHIFT + S`): exporta (sin SVG) y guarda el sidecar. Capturas dentro de `captures_dir()`
+  (pegadas y lienzos en blanco) preguntan una vez por captura; la ultima carpeta se guarda en `annotate.json`
+  (`user_settings.load_last_copy_dir`). Si la ruta de salida es la captura abierta (abrio la `_anotada`) avisa y no escribe: las
+  anotaciones se hornearian en la base y al reabrir saldrian dobles.
+- **Duplicar** (`edit.duplicate_items`, `controller.duplicate_selected`, `CTRL + D` y clic derecho): un paso de deshacer, ids nuevos,
+  corrimiento `DUPLICATE_OFFSET` escalado; un Paso toma el numero siguiente; el Foco no se duplica. NO es un portapapeles de
+  anotaciones: no copia entre capturas (`CTRL + C` / `CTRL + V` siguen siendo de imagenes).
+- **TAB**: `setTabChangesFocus(True)` en los dos `QPlainTextEdit` (texto de Anotar y titulo de Portada). Un cuadro de varias lineas
+  nuevo debe llevarlo tambien.
+- Tests: `tests/test_annotate_copy_and_duplicate.py`.
+
+- **Barra**: "Guardar tambien el SVG" y "Abrir carpeta" viven en la fila del zoom: arriba no caben en pantallas de 1366 (`test_la_barra_superior_no_obliga_a_una_ventana_mas_ancha`).

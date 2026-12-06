@@ -1158,6 +1158,7 @@ class PropertiesPanel(QWidget):
         page = QWidget()
         form = QFormLayout(page)
         self._text_edit = QPlainTextEdit()
+        self._text_edit.setTabChangesFocus(True)   # TAB pasa al siguiente campo en vez de meter un tabulador
         self._text_edit.setFixedHeight(84)
         self._text_edit.textChanged.connect(lambda: self._apply(text=self._text_edit.toPlainText()))
 
