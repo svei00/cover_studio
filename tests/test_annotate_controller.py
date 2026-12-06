@@ -39,7 +39,9 @@ def drag(c, a, b, tol=TOL):
 def test_crear_marcador_arrastrando_lo_selecciona_y_la_herramienta_sigue_activa(ctl):
     ctl.set_tool(Tool.MARKER)
     drag(ctl, (100.0, 100.0), (200.0, 160.0))
-    assert ctl.doc.items == [Marker("a1", Rect(100, 100, 100, 60))]
+    # la herramienta Marcador crea el marcador con la flecha DINAMICA (cuerpo conico, punta grande, sombra suave)
+    assert ctl.doc.items == [Marker("a1", Rect(100, 100, 100, 60), arrow_body=ArrowBody.TAPERED, arrow_width=DYNAMIC_ARROW_WIDTH,
+                                    arrow_head_size=DYNAMIC_HEAD_SIZE, arrow_shadow=True)]
     assert ctl.selected_id == "a1" and ctl.tool is Tool.MARKER   # se queda para dibujar otro
 
 

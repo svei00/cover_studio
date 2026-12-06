@@ -11,6 +11,8 @@ from dataclasses import dataclass, replace
 
 from core.annotate import bracket as bracket_geometry
 from core.annotate import freehand, icons, lens, style
+from core.annotate.emoji import image_key as emoji_image_key
+from core.annotate.emoji import shadow_key as emoji_shadow_key
 from core.annotate.palette import BRAND_PALETTE, Palette
 from core.annotate.model import (
     Annotation,
@@ -24,6 +26,7 @@ from core.annotate.model import (
     Highlight,
     HeadStyle,
     HighlightMode,
+    Emoji,
     Icon,
     IconStyle,
     LensShape,
@@ -277,6 +280,32 @@ def _unit(a: Point, b: Point) -> Point:
     return ((b[0] - a[0]) / length, (b[1] - a[1]) / length) if length else (0.0, 0.0)
 
 
+def _trim_route(route: Sequence[Point], at_start: float, at_end: float) -> tuple[Point, ...]:
+    """El camino con `at_start` px menos al principio y `at_end` al final, recorriendo los tramos (vale en codos y curvas). Nunca se
+    come mas de la mitad del largo total, asi un palo corto no desaparece."""
+    pts = list(route)
+    total = sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(pts, pts[1:]))
+    if total <= 0 or (at_start <= 0 and at_end <= 0):
+        return tuple(pts)
+    limit = total * 0.45
+    at_start, at_end = min(max(at_start, 0.0), limit), min(max(at_end, 0.0), limit)
+
+    def cut_end(seq: list[Point], dist: float) -> list[Point]:
+        while dist > 0 and len(seq) >= 2:
+            seg = math.hypot(seq[-1][0] - seq[-2][0], seq[-1][1] - seq[-2][1])
+            if seg > dist:
+                ux, uy = _unit(seq[-2], seq[-1])
+                seq[-1] = (seq[-1][0] - ux * dist, seq[-1][1] - uy * dist)
+                return seq
+            dist -= seg
+            seq.pop()
+        return seq
+
+    pts = cut_end(pts, at_end)
+    pts = cut_end(pts[::-1], at_start)[::-1]
+    return tuple(pts)
+
+
 def _line_parts(
     a: Point,
     b: Point,
@@ -314,6 +343,12 @@ def _line_parts(
     glow_opacity = min(1.0, style.ARROW_GLOW_OPACITY * glow_strength)
     heads = [(h, p, d) for h, p, d in ((head_end, b, (ux, uy)), (head_start, a, (sx, sy))) if h is not HeadStyle.NONE]
     parts: list[Primitive] = []
+    # El palo se acorta para que termine DENTRO del triangulo de cada punta: si llegara al vertice, como el triangulo se estrecha
+    # a cero ahi, el palo (grueso y de remate plano) asomaria a los lados y la punta se veria roma.
+    inset = head * style.ARROW_SHAFT_INSET
+    route = _trim_route(
+        route, inset if head_start is HeadStyle.ARROW else 0.0, inset if head_end is HeadStyle.ARROW else 0.0
+    )
     outline = tapered_outline(route, sw) if body is ArrowBody.TAPERED else ()
     if shadow:
         parts.extend(_arrow_shadow(route, outline, sw, heads, head, dash, cap, scale, shadow_strength))
@@ -383,10 +418,17 @@ def _arrow_parts(
     return _line_parts(a, b, scale, glow, color, glow_color, glow_strength=glow_strength, glow_size=glow_size)
 
 
-def _marker_arrow_points(rect: Rect, side: ArrowSide, scale: float) -> tuple[Point, Point]:
+def marker_arrow_length_factor(m: Marker) -> float:
+    """Cuanto se alarga la flecha AUTOMATICA de un marcador cuando su punta y su grosor son grandes (una punta de 35 px en una flecha
+    de 72 se comeria la mitad): raiz del tamano relativo de la punta, nunca menos de 1 (la de siempre)."""
+    ratio = min(3.0, max(0.5, m.arrow_width / style.MARKER_STROKE)) * m.arrow_head_size
+    return max(1.0, math.sqrt(ratio))
+
+
+def _marker_arrow_points(rect: Rect, side: ArrowSide, scale: float, length_factor: float = 1.0) -> tuple[Point, Point]:
     """(inicio, punta) de la flecha de un marcador del lado indicado."""
     gap = style.ARROW_GAP * scale
-    alen = style.ARROW_LENGTH * scale
+    alen = style.ARROW_LENGTH * scale * length_factor
     cx, cy = rect.center
     if side is ArrowSide.LEFT:
         tip = (rect.x - gap, cy)
@@ -410,11 +452,11 @@ def marker_arrow(m: Marker, doc: AnnotationDoc, scale: float) -> tuple[Point, Po
         return None
     if m.custom_arrow:
         return m.arrow_start, m.arrow_tip
-    return _marker_arrow_points(m.rect, side, scale)
+    return _marker_arrow_points(m.rect, side, scale, marker_arrow_length_factor(m))
 
 
-def _arrow_box(rect: Rect, side: ArrowSide, scale: float) -> Rect:
-    start, tip = _marker_arrow_points(rect, side, scale)
+def _arrow_box(rect: Rect, side: ArrowSide, scale: float, length_factor: float = 1.0) -> Rect:
+    start, tip = _marker_arrow_points(rect, side, scale, length_factor)
     x0, x1 = sorted((start[0], tip[0]))
     y0, y1 = sorted((start[1], tip[1]))
     return Rect(x0, y0, x1 - x0, y1 - y0).inflate(style.ARROW_HEAD * scale)
@@ -489,8 +531,11 @@ def marker_primitives(
         if m.custom_arrow:
             start, tip = m.arrow_start, m.arrow_tip
         else:
-            start, tip = _marker_arrow_points(m.rect, side, scale)
-        out.extend(_arrow_parts(start, tip, scale, m.glow, arrow_color, glow_color, m.glow_strength, m.glow_size))
+            start, tip = _marker_arrow_points(m.rect, side, scale, marker_arrow_length_factor(m))
+        out.extend(_line_parts(
+            start, tip, scale, m.glow, arrow_color, glow_color, m.arrow_width, glow_strength=m.glow_strength,
+            glow_size=m.glow_size, body=m.arrow_body, head_size=m.arrow_head_size, shadow=m.arrow_shadow,
+            shadow_strength=m.arrow_shadow_strength))
     return out
 
 
@@ -549,6 +594,24 @@ def step_primitives(s: StepBadge, scale: float, palette: Palette = BRAND_PALETTE
 def _soft_disc(center: Point, radius: float, color: str, opacity: float) -> PCircle:
     """Disco translucido: un circulo no tiene opacidad de relleno, asi que se pinta como un trazo grueso (radio r/2, ancho r)."""
     return PCircle(center, radius / 2, None, color, radius, opacity=opacity)
+
+
+def emoji_box(e: Emoji, scale: float) -> Rect:
+    r = e.size * scale
+    return Rect(e.center[0] - r, e.center[1] - r, 2 * r, 2 * r)
+
+
+def emoji_primitives(e: Emoji, scale: float) -> list[Primitive]:
+    """La sombra (la silueta del emoji desenfocada, un poco mas abajo) y la imagen del emoji. Las dos son imagenes que aporta quien
+    dibuja (`emoji.emoji_images`, por `emoji.shadow_key` e `emoji.image_key`), como los recortes de las lupas."""
+    box = emoji_box(e, scale)
+    out: list[Primitive] = []
+    if e.shadow:
+        reach = box.w * style.EMOJI_SHADOW_PAD
+        shifted = Rect(box.x, box.y + e.size * scale * style.EMOJI_SHADOW_DY, box.w, box.h)
+        out.append(PImage(emoji_shadow_key(e), shifted.inflate(reach), "rect"))
+    out.append(PImage(emoji_image_key(e), box, "rect"))
+    return out
 
 
 def icon_primitives(i: Icon, scale: float) -> list[Primitive]:
@@ -755,7 +818,7 @@ def item_bounds(item: Annotation, scale: float) -> Rect | None:
     if isinstance(item, StepBadge):
         r = step_extent(item, scale)
         return Rect(item.center[0] - r, item.center[1] - r, 2 * r, 2 * r)
-    if isinstance(item, Icon):
+    if isinstance(item, (Icon, Emoji)):
         r = item.size * scale
         return Rect(item.center[0] - r, item.center[1] - r, 2 * r, 2 * r)
     if isinstance(item, TextLabel):
@@ -779,7 +842,8 @@ def resolve_arrow_side(
         return marker.arrow
     area = region or Rect(0.0, 0.0, float(image_size[0]), float(image_size[1]))
     r = marker.rect
-    needed = (style.ARROW_GAP + style.ARROW_LENGTH + style.ARROW_HEAD) * scale
+    factor = marker_arrow_length_factor(marker)
+    needed = (style.ARROW_GAP + style.ARROW_LENGTH * factor + style.ARROW_HEAD * factor) * scale
     free = {
         ArrowSide.LEFT: r.x - area.x,
         ArrowSide.RIGHT: area.right - r.right,
@@ -791,7 +855,7 @@ def resolve_arrow_side(
     for side in order:
         if free[side] < needed:
             continue
-        if not any(_arrow_box(r, side, scale).intersects(b) for b in obstacles):
+        if not any(_arrow_box(r, side, scale, factor).intersects(b) for b in obstacles):
             return side
     return order[0]
 
@@ -865,6 +929,8 @@ def item_primitives(doc: AnnotationDoc, item: Annotation, scale: float) -> list[
         return step_primitives(item, scale, doc.palette)
     if isinstance(item, Icon):
         return icon_primitives(item, scale)
+    if isinstance(item, Emoji):
+        return emoji_primitives(item, scale)
     if isinstance(item, TextLabel):
         return text_label_primitives(item, scale)
     if isinstance(item, Magnifier):

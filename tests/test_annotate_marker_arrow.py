@@ -34,7 +34,10 @@ def test_con_puntos_propios_la_flecha_se_dibuja_ahi():
     m = replace(M, arrow_start=(500.0, 300.0), arrow_tip=(420.0, 250.0))
     assert m.custom_arrow and marker_arrow(m, _doc(m), 1.0) == ((500.0, 300.0), (420.0, 250.0))
     lines = [p for p in marker_primitives(m, 1.0, ArrowSide.RIGHT) if isinstance(p, PLine) and p.opacity == 1.0]
-    assert [(p.a, p.b) for p in lines] == [((500.0, 300.0), (420.0, 250.0))]
+    assert len(lines) == 1 and lines[0].a == (500.0, 300.0)
+    # el palo acaba un poco antes de la punta (dentro del triangulo), sobre la misma recta
+    assert lines[0].b[0] > 420.0 and lines[0].b[1] > 250.0
+    assert (lines[0].b[0] - 420.0) / (lines[0].b[1] - 250.0) == pytest.approx(80.0 / 50.0)
     # y la punta (triangulo) termina en la punta propia
     head = [p for p in marker_primitives(m, 1.0, ArrowSide.RIGHT) if isinstance(p, PPolygon) and p.fill][0]
     assert head.points[0] == (420.0, 250.0)

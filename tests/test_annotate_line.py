@@ -28,7 +28,7 @@ def test_la_flecha_por_defecto_es_la_de_siempre():
     prims = arrow_primitives(A, 1.0)
     assert _kinds(prims) == ["PLine", "PLine", "PPolygon", "PPolygon"]   # resplandor, linea, resplandor y punta
     linea = prims[1]
-    assert (linea.a, linea.b, linea.width, linea.dash, linea.cap) == ((100.0, 100.0), (300.0, 100.0), 5.0, None, "butt")
+    assert (linea.a, linea.b, linea.width, linea.dash, linea.cap) == ((100.0, 100.0), (300.0 - style.ARROW_HEAD * style.ARROW_SHAFT_INSET, 100.0), 5.0, None, "butt")
     assert prims[3].points[0] == (300.0, 100.0) and prims[3].fill == style.RED
 
 

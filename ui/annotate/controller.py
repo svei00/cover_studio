@@ -24,6 +24,7 @@ from core.annotate import crop as cropping
 from core.annotate import freehand
 from core.annotate import overlay as overlay_geometry
 from core.annotate import edit, lens
+from core.annotate.emoji import first_emoji
 from core.annotate.model import (
     Annotation,
     AnnotationDoc,
@@ -42,6 +43,7 @@ from core.annotate.model import (
     Redaction,
     Spotlight,
     StepBadge,
+    Emoji,
     Icon,
     IconKind,
     IconStyle,
@@ -79,6 +81,7 @@ class Tool(str, Enum):
     CHECK = "check"   # iconos: el check y la cruz tienen su propio boton; ICON coloca el que se eligio en su menu
     CROSS = "cross"
     ICON = "icon"
+    EMOJI = "emoji"   # sello: coloca el emoji que se eligio en su selector
     TEXT = "text"
     REDACT = "redact"
     FOCUS = "focus"
@@ -90,7 +93,7 @@ class Tool(str, Enum):
 # Esc o eligiendo otra. El texto no: abre su editor y lo normal es una sola etiqueta.
 STICKY_TOOLS = frozenset({
     Tool.MARKER, Tool.MARKER_PLAIN, Tool.HIGHLIGHT, Tool.ARROW, Tool.LINE, Tool.BRACKET, Tool.PEN, Tool.PEN_MARKER, Tool.STEP,
-    Tool.CHECK, Tool.CROSS, Tool.ICON, Tool.REDACT, Tool.LENS,
+    Tool.CHECK, Tool.CROSS, Tool.ICON, Tool.EMOJI, Tool.REDACT, Tool.LENS,
 })
 MAX_LIVE_POINTS = 20000   # puntos del mouse que se guardan mientras se dibuja un trazo (el resto se ignora)
 
@@ -258,6 +261,7 @@ class EditController(QObject):
     toolChanged = Signal(object)
     textEditRequested = Signal()
     iconDefaultsChanged = Signal()   # cambio el icono o el estilo con que se colocan los nuevos
+    emojiDefaultsChanged = Signal()  # cambio el emoji con que se colocan los sellos nuevos
     marqueeChanged = Signal()        # el rectangulo de seleccion (arrastrar sobre un hueco) aparecio, cambio o se quito
     cropDraftChanged = Signal()
 
@@ -279,6 +283,7 @@ class EditController(QObject):
         self.crop_draft: Rect | None = None   # recorte en curso (solo durante el gesto)
         self.icon_kind = IconKind.WARNING       # el icono que coloca la herramienta Icono (Check y Cruz tienen la suya)
         self.icon_style = IconStyle.SEAL        # el estilo con que se colocan los iconos nuevos (el ultimo que se eligio)
+        self.emoji_char = "✅"              # el emoji que coloca la herramienta Emoji (el ultimo que se eligio)
         self._press_arrows: dict[str, tuple[Point, Point]] = {}   # flechas de los marcadores al empezar el gesto
         self.bracket_kind = BracketKind.BRACE   # la forma con que se dibujan las llaves nuevas (la que se eligio por ultima vez)
         self.free_resize = False   # Mayus mientras se arrastra un asa: la imagen pegada se estira sin conservar la proporcion
@@ -353,6 +358,16 @@ class EditController(QObject):
         self.icon_kind = kind or self.icon_kind
         self.icon_style = style or self.icon_style
         self.iconDefaultsChanged.emit()
+
+    def set_emoji(self, char: str) -> bool:
+        """Elige el emoji con que se colocan los sellos nuevos (de lo escrito o pegado se toma el primero). False si no hay ninguno."""
+        char = first_emoji(char)
+        if not char:
+            return False
+        if char != self.emoji_char:
+            self.emoji_char = char
+            self.emojiDefaultsChanged.emit()
+        return True
 
     def set_tool(self, tool: Tool) -> None:
         if tool is self.tool:
@@ -536,6 +551,8 @@ class EditController(QObject):
         elif self.tool in (Tool.CHECK, Tool.CROSS, Tool.ICON):
             kind = {Tool.CHECK: IconKind.CHECK, Tool.CROSS: IconKind.CROSS}.get(self.tool, self.icon_kind)
             self._commit_new(Icon(edit.new_id(self.doc.items), p, kind, self.icon_style))
+        elif self.tool is Tool.EMOJI:
+            self._commit_new(Emoji(edit.new_id(self.doc.items), p, self.emoji_char))
         elif self.tool is Tool.TEXT:
             item = text_label_from_preset(edit.new_id(self.doc.items), p, "Texto", "nota")
             self._commit_new(item)
@@ -588,7 +605,10 @@ class EditController(QObject):
         assert self.doc is not None
         item_id = edit.new_id(self.doc.items)
         if self.tool is Tool.MARKER:
-            item: Annotation = Marker(item_id, Rect(p[0], p[1], 0.0, 0.0))
+            # la flecha del Marcador nace DINAMICA (cuerpo conico, punta grande, sombra suave), como la herramienta Flecha
+            item: Annotation = Marker(
+                item_id, Rect(p[0], p[1], 0.0, 0.0), arrow_body=ArrowBody.TAPERED, arrow_width=DYNAMIC_ARROW_WIDTH,
+                arrow_head_size=DYNAMIC_HEAD_SIZE, arrow_shadow=True)
         elif self.tool is Tool.MARKER_PLAIN:
             item = Marker(item_id, Rect(p[0], p[1], 0.0, 0.0), arrow=ArrowSide.NONE)
         elif self.tool is Tool.HIGHLIGHT:
@@ -611,7 +631,7 @@ class EditController(QObject):
             item = Stroke(item_id, (p,), mode=PenMode.MARKER, width=PEN_MARKER_WIDTH)
             self._stroke_raw = [p]
         else:
-            # la herramienta Flecha crea la DINAMICA (cuerpo conico, punta grande, sombra suave); Linea y la flecha del Marcador no
+            # la herramienta Flecha crea la DINAMICA (cuerpo conico, punta grande, sombra suave); Linea no
             item = Arrow(item_id, p, p, body=ArrowBody.TAPERED, width=DYNAMIC_ARROW_WIDTH,
                          head_size=DYNAMIC_HEAD_SIZE, shadow=True)
         self._insert(item)

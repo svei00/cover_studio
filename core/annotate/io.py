@@ -8,6 +8,7 @@ from pathlib import Path
 
 from core.annotate.crop import normalize_crop
 from core.annotate.freehand import MAX_POINTS
+from core.annotate.emoji import first_emoji
 from core.annotate.errors import AnnotateError
 from core.annotate.palette import is_valid_hex, palette_from_dict, palette_to_dict
 from core.annotate.style import (
@@ -51,9 +52,12 @@ from core.annotate.style import (
     MAX_PEN_WIDTH,
     MAX_STEP_SIZE,
     MAX_STEP_STROKE,
+    EMOJI_SIZE,
     ICON_RADIUS,
     MARKER_STROKE,
     MAX_ICON_SIZE,
+    MAX_EMOJI_SIZE,
+    MIN_EMOJI_SIZE,
     MIN_ICON_SIZE,
     MIN_GLOW_SIZE,
     MIN_GLOW_STRENGTH,
@@ -80,6 +84,7 @@ from core.annotate.model import (
     Highlight,
     HeadStyle,
     HighlightMode,
+    Emoji,
     Icon,
     IconKind,
     IconStyle,
@@ -242,7 +247,10 @@ def item_to_dict(item: Annotation) -> dict:
                 "glow_color": item.glow_color, "arrow_color": item.arrow_color,
                 "arrow_start": None if item.arrow_start is None else list(item.arrow_start),
                 "arrow_tip": None if item.arrow_tip is None else list(item.arrow_tip),
-                "glow_strength": item.glow_strength, "glow_size": item.glow_size}
+                "glow_strength": item.glow_strength, "glow_size": item.glow_size,
+                "arrow_body": item.arrow_body.value, "arrow_width": item.arrow_width,
+                "arrow_head_size": item.arrow_head_size, "arrow_shadow": item.arrow_shadow,
+                "arrow_shadow_strength": item.arrow_shadow_strength}
     if isinstance(item, Arrow):
         return {"type": "arrow", "id": item.id, "start": list(item.start),
                 "end": list(item.end), "glow": item.glow, "color": item.color,
@@ -303,6 +311,9 @@ def item_to_dict(item: Annotation) -> dict:
         return {"type": "stroke", "id": item.id, "points": [[x, y] for x, y in item.points], "color": item.color,
                 "mode": item.mode.value, "width": item.width, "opacity": item.opacity, "glow": item.glow,
                 "glow_color": item.glow_color, "glow_strength": item.glow_strength, "glow_size": item.glow_size}
+    if isinstance(item, Emoji):
+        return {"type": "emoji", "id": item.id, "center": list(item.center), "char": item.char, "size": item.size,
+                "shadow": item.shadow, "shadow_strength": item.shadow_strength}
     if isinstance(item, Highlight):
         return {"type": "highlight", "id": item.id, "rect": _rect_to_list(item.rect), "color": item.color,
                 "mode": item.mode.value, "opacity": item.opacity, "radius": item.radius}
@@ -319,6 +330,11 @@ def item_from_dict(data: dict) -> Annotation:
                 _color_or_none(data.get("arrow_color")),
                 *_custom_arrow(data.get("arrow_start"), data.get("arrow_tip")),
                 _glow_strength(data.get("glow_strength")), _glow_size(data.get("glow_size")),
+                _enum_or_default(ArrowBody, data.get("arrow_body"), ArrowBody.UNIFORM),
+                _number_or_default(data.get("arrow_width"), MIN_LINE_WIDTH, MAX_LINE_WIDTH, MARKER_STROKE),
+                _number_or_default(data.get("arrow_head_size"), MIN_HEAD_SIZE, MAX_HEAD_SIZE, 1.0),
+                data.get("arrow_shadow") is True,
+                _number_or_default(data.get("arrow_shadow_strength"), MIN_ARROW_SHADOW, MAX_ARROW_SHADOW, 1.0),
             )
         if kind == "arrow":
             return Arrow(
@@ -378,6 +394,13 @@ def item_from_dict(data: dict) -> Annotation:
                 _number_or_default(data.get("size"), MIN_ICON_SIZE, MAX_ICON_SIZE, ICON_RADIUS),
                 data.get("ring") is not False, data.get("glow") is True, _color_or_none(data.get("glow_color")),
                 _glow_strength(data.get("glow_strength")), _glow_size(data.get("glow_size")),
+            )
+        if kind == "emoji":
+            return Emoji(
+                data["id"], tuple(data["center"]), first_emoji(str(data.get("char") or "")) or "✅",
+                _number_or_default(data.get("size"), MIN_EMOJI_SIZE, MAX_EMOJI_SIZE, EMOJI_SIZE),
+                data.get("shadow") is not False,
+                _number_or_default(data.get("shadow_strength"), MIN_ARROW_SHADOW, MAX_ARROW_SHADOW, 1.0),
             )
         if kind == "text":
             return TextLabel(

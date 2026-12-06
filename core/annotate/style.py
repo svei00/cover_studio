@@ -76,6 +76,7 @@ MARKER_RX = 6.0
 ARROW_LENGTH = 72.0
 ARROW_GAP = 6.0
 ARROW_HEAD = 13.0
+ARROW_SHAFT_INSET = 1.0     # cuanto entra el palo en el triangulo de la punta (en largos de punta; el triangulo mide 1.3)
 ARROW_GLOW_OPACITY = 0.30
 ARROW_GLOW_EXTRA = 8.0
 
@@ -163,6 +164,15 @@ MIN_NUMBER_SIZE = 6.0
 MAX_NUMBER_SIZE = 120.0
 
 # Iconos (check, cruz, alerta...): vectoriales propios, se dibujan igual en pantalla y en el PNG/SVG
+EMOJI_SIZE = 24.0           # radio de un emoji sello a escala 1 (48 px de lado)
+MIN_EMOJI_SIZE = 8.0
+MAX_EMOJI_SIZE = 160.0
+EMOJI_RENDER_PX = 320       # lado con el que se rasteriza un emoji (se reduce al dibujarlo: nitido hasta tamanos grandes)
+EMOJI_FILL = 0.94           # cuanto del cuadrado llena el glifo ya recortado (el resto es margen)
+EMOJI_SHADOW_DY = 0.14      # cuanto cae la sombra, como fraccion del radio
+EMOJI_SHADOW_BLUR = 0.035   # desenfoque de la sombra, como fraccion del lado del emoji
+EMOJI_SHADOW_OPACITY = 0.45 # opacidad maxima de la sombra con intensidad 1
+EMOJI_SHADOW_PAD = 0.25     # holgura (fraccion del lado, por cada lado) de la imagen de la sombra: el desenfoque se sale del glifo
 ICON_RADIUS = 20.0          # radio a escala 1
 MIN_ICON_SIZE = 8.0
 MAX_ICON_SIZE = 120.0

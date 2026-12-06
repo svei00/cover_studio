@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMenu,
+    QWidgetAction,
     QMessageBox,
     QPushButton,
     QSizePolicy,
@@ -30,6 +31,7 @@ from PySide6.QtWidgets import (
 from core.annotate import blank
 from core.annotate.bounds import required_padding
 from core.brand import brand_palette
+from core.annotate.emoji import emoji_images
 from core.annotate.errors import AnnotateError
 from core.annotate.io import load_doc, save_doc, sidecar_path
 from core.annotate.model import AnnotationDoc, IconKind, ImageOverlay, Magnifier, Redaction
@@ -50,6 +52,7 @@ from core.geometry import SUPPORTED_PHOTO_SUFFIXES, GeometryError
 from ui.annotate.blank_dialog import BlankCanvasDialog
 from ui.annotate.canvas import ZOOM_BUTTON_STEP, AnnotateCanvas
 from ui.annotate.controller import STICKY_TOOLS, EditController, Tool
+from ui.annotate.emoji_picker import EmojiPicker, emoji_font
 from ui.annotate.icon_pixmap import ICON_LABELS, icon_for
 from ui.annotate.panel import PropertiesPanel
 from ui.dialogs import OverwriteConfirmDialog
@@ -82,6 +85,7 @@ TOOL_BUTTONS = (
     (Tool.CHECK, "Check", "Icono de check (verde por defecto): clic donde va; el color y el estilo se cambian en el panel"),
     (Tool.CROSS, "Cruz", "Icono de cruz (rojo por defecto): clic donde va; el color y el estilo se cambian en el panel"),
     (Tool.ICON, "Icono", "Otros iconos (alerta, info, pregunta, estrella, mas, menos): elige uno en la flecha y haz clic donde va"),
+    (Tool.EMOJI, "Emoji", "Emoji como sello: elige uno en la flecha (o escribe otro) y haz clic donde va; tamano y sombra en el panel"),
     (Tool.TEXT, "Texto", "Etiqueta de texto: clic donde va y escribe en el panel"),
     (Tool.REDACT, "Pixelar", "Pixela una zona para anonimizar (RFC, nombres, UUID)"),
     (Tool.FOCUS, "Foco", "Oscurece o desenfoca todo menos una zona (solo un foco por captura). El desenfoque NO oculta datos: usa Pixelar"),
@@ -159,6 +163,7 @@ class AnnotateTab(QWidget):
         self._frame_qimage: QImage | None = None
         self._warned_missing: set[str] = set()   # imagenes pegadas cuyo archivo falta y ya se aviso
         self._lens_cache: dict[str, tuple[tuple, QImage]] = {}
+        self._emoji_cache: dict[int, tuple[Image.Image, QImage]] = {}   # emoji ya convertido a QImage (la imagen viene de la cache de `emoji`)
 
         tools = FlowLayout()   # si no caben en una fila, bajan a la siguiente (la ventana no se ensancha)
         self.tool_buttons: dict[Tool, QToolButton] = {}
@@ -194,6 +199,8 @@ class AnnotateTab(QWidget):
         tools.addWidget(self.paste_over_btn)
         self._build_icon_buttons()
         self.controller.iconDefaultsChanged.connect(self._refresh_icon_button)
+        self._build_emoji_button()
+        self.controller.emojiDefaultsChanged.connect(self._refresh_emoji_button)
         tools.addWidget(spacer(16))
         self.undo_btn = QToolButton()
         self.undo_btn.setText("Deshacer")
@@ -309,6 +316,30 @@ class AnnotateTab(QWidget):
         self.controller.set_icon_defaults(kind=kind)
         self.controller.set_tool(Tool.ICON)
         self.tool_buttons[Tool.ICON].setChecked(True)
+
+    def _build_emoji_button(self) -> None:
+        """Emoji: el boton coloca el ultimo que se eligio; su flecha abre el selector (rejilla y cuadro para escribir otro)."""
+        button = self.tool_buttons[Tool.EMOJI]
+        button.setPopupMode(QToolButton.MenuButtonPopup)
+        button.setFont(emoji_font(10))
+        menu = QMenu(button)
+        self.emoji_picker = EmojiPicker(menu)
+        action = QWidgetAction(menu)
+        action.setDefaultWidget(self.emoji_picker)
+        menu.addAction(action)
+        button.setMenu(menu)
+        self.emoji_picker.chosen.connect(self._choose_emoji)
+        self._refresh_emoji_button()
+
+    def _choose_emoji(self, char: str) -> None:
+        """Elegir uno en el selector: ese es el que se coloca y la herramienta queda activa."""
+        self.tool_buttons[Tool.EMOJI].menu().close()
+        if self.controller.set_emoji(char):
+            self.controller.set_tool(Tool.EMOJI)
+            self.tool_buttons[Tool.EMOJI].setChecked(True)
+
+    def _refresh_emoji_button(self) -> None:
+        self.tool_buttons[Tool.EMOJI].setText(f"{self.controller.emoji_char} Emoji")
 
     def _on_tool_changed(self, tool: Tool) -> None:
         self.tool_buttons[tool].setChecked(True)
@@ -617,7 +648,15 @@ class AnnotateTab(QWidget):
             images[item.id] = cached[1]
         for stale in set(self._lens_cache) - set(images):
             del self._lens_cache[stale]
+        for key, img in emoji_images(self.doc.items).items():   # los emojis sello se pintan como las imagenes de las lupas
+            images[key] = self._emoji_qimage(key, img)
         return images
+
+    def _emoji_qimage(self, key: str, img: Image.Image) -> QImage:
+        cached = self._emoji_cache.get(id(img))
+        if cached is None:
+            cached = self._emoji_cache[id(img)] = (img, pil_to_qimage(img))   # guarda `img` para que su id no se reutilice
+        return cached[1]
 
     # ------------------------------------------------------------------
     # Exportar

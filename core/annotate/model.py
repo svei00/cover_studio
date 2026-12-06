@@ -20,6 +20,7 @@ from core.annotate.style import (
     DEFAULT_CURVE_BEND,
     DEFAULT_TIP_ICON_SIZE,
     DEFAULT_LENS_FRAME_WIDTH,
+    EMOJI_SIZE,
     HIGHLIGHT_MARKER_OPACITY,
     HIGHLIGHT_RADIUS,
     MARKER_STROKE,
@@ -170,6 +171,13 @@ class Marker:
     arrow_tip: tuple[float, float] | None = None
     glow_strength: float = DEFAULT_GLOW_STRENGTH   # intensidad del resplandor (1.0 = el de siempre)
     glow_size: float = DEFAULT_GLOW_SIZE           # alcance del halo (1.0 = el de siempre)
+    # forma de la flecha (los mismos rasgos que la flecha suelta; los valores por defecto son la flecha de siempre, asi un proyecto
+    # viejo abre identico: la herramienta Marcador crea la DINAMICA)
+    arrow_body: ArrowBody = ArrowBody.UNIFORM      # TAPERED: cuerpo conico; `arrow_width` es su grosor maximo
+    arrow_width: float = MARKER_STROKE
+    arrow_head_size: float = 1.0                   # multiplicador del tamano de la punta
+    arrow_shadow: bool = False                     # sombra suave debajo de la flecha
+    arrow_shadow_strength: float = 1.0
 
     @property
     def custom_arrow(self) -> bool:
@@ -271,6 +279,19 @@ class Icon:
     glow_color: str | None = None
     glow_strength: float = DEFAULT_GLOW_STRENGTH
     glow_size: float = DEFAULT_GLOW_SIZE
+
+
+@dataclass(frozen=True)
+class Emoji:
+    """Emoji como sello (un check 3D, un pulgar arriba...): el proyecto guarda el CARACTER y `core/annotate/emoji.py` lo rasteriza
+    con la fuente del sistema. `size` es el radio (la mitad del lado) a escala 1, como el icono. La sombra suave es opcional."""
+
+    id: str
+    center: tuple[float, float]
+    char: str = "✅"
+    size: float = EMOJI_SIZE
+    shadow: bool = True
+    shadow_strength: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -410,7 +431,7 @@ class Stroke:
     glow_size: float = DEFAULT_GLOW_SIZE
 
 
-Annotation = Marker | Arrow | StepBadge | Icon | TextLabel | Redaction | Magnifier | Highlight | Stroke | Spotlight | ImageOverlay | Bracket
+Annotation = Marker | Arrow | StepBadge | Icon | Emoji | TextLabel | Redaction | Magnifier | Highlight | Stroke | Spotlight | ImageOverlay | Bracket
 
 
 @dataclass

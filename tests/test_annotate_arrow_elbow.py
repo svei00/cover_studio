@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from core.annotate import edit
+from core.annotate import edit, style
 from core.annotate.bounds import item_box
 from core.annotate.io import item_from_dict, item_to_dict
 from core.annotate.model import AnnotationDoc, Arrow, ConnectorRoute, HeadStyle, LineStyle
@@ -47,7 +47,8 @@ def test_alineada_se_reduce_a_una_recta(end):
 def test_el_codo_es_un_solo_trazo_con_resplandor_y_la_punta_mira_por_el_ultimo_tramo():
     prims = arrow_primitives(A, 1.0)
     assert [type(p).__name__ for p in prims] == ["PPath", "PPath", "PPolygon", "PPolygon"]
-    assert prims[1].points == ((100.0, 100.0), (300.0, 100.0), (300.0, 220.0)) and prims[1].width == 5.0
+    inset = style.ARROW_HEAD * style.ARROW_SHAFT_INSET
+    assert prims[1].points == ((100.0, 100.0), (300.0, 100.0), (300.0, 220.0 - inset)) and prims[1].width == 5.0   # el palo acaba dentro de la punta
     punta = prims[3]
     assert punta.points[0] == (300.0, 220.0)
     assert punta.points[1][1] < 220.0 and punta.points[2][1] < 220.0   # la base queda ARRIBA: el ultimo tramo baja

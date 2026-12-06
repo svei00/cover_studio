@@ -44,11 +44,14 @@ def _rounded(points):
     return sorted((round(x, 2), round(y, 2)) for x, y in points)
 
 
+INSET = style.ARROW_HEAD * style.ARROW_SHAFT_INSET   # cuanto entra el palo en el triangulo de la punta
+
+
 def test_marker_flecha_izquierda_coincide_con_el_builder():
     prims = marker_primitives(MARKER, 1.0, ArrowSide.LEFT)
     line = _red_lines(prims)[0]
     assert line.a == (22.0, 125.0)
-    assert line.b == (94.0, 125.0)
+    assert line.b == (94.0 - INSET, 125.0)      # el palo termina DENTRO de la punta (ver test_annotate_arrow_tip)
     assert line.width == 5.0
     head = _red_heads(prims)[0]
     expected = [(94.0, 125.0), (94 - 16.9, 125 - 10.4), (94 - 16.9, 125 + 10.4)]
@@ -57,11 +60,11 @@ def test_marker_flecha_izquierda_coincide_con_el_builder():
 
 def test_marker_flecha_derecha_arriba_y_abajo():
     right = _red_lines(marker_primitives(MARKER, 1.0, ArrowSide.RIGHT))[0]
-    assert right.b == (306.0, 125.0) and right.a == (378.0, 125.0)
+    assert right.b == (306.0 + INSET, 125.0) and right.a == (378.0, 125.0)
     top = _red_lines(marker_primitives(MARKER, 1.0, ArrowSide.TOP))[0]
-    assert top.b == (200.0, 94.0) and top.a == (200.0, 22.0)
+    assert top.b == (200.0, 94.0 - INSET) and top.a == (200.0, 22.0)
     bottom = _red_lines(marker_primitives(MARKER, 1.0, ArrowSide.BOTTOM))[0]
-    assert bottom.b == (200.0, 156.0) and bottom.a == (200.0, 228.0)
+    assert bottom.b == (200.0, 156.0 + INSET) and bottom.a == (200.0, 228.0)
 
 
 def test_marker_resplandor_tiene_nueve_anillos_con_la_formula_del_builder():
@@ -90,7 +93,7 @@ def test_marker_sin_flecha_no_dibuja_lineas():
 def test_escala_duplica_grosores_y_largos():
     line = _red_lines(marker_primitives(MARKER, 2.0, ArrowSide.LEFT))[0]
     assert line.width == 10.0
-    assert line.b[0] - line.a[0] == 144.0
+    assert line.b[0] - line.a[0] == 144.0 - 2 * INSET        # el largo (72 x 2) menos lo que entra en la punta (que tambien escala)
 
 
 def test_marker_con_lado_auto_sin_resolver_lanza_error():
@@ -101,7 +104,7 @@ def test_marker_con_lado_auto_sin_resolver_lanza_error():
 def test_arrow_suelta_apunta_a_end():
     a = Arrow("a", (0.0, 0.0), (100.0, 0.0))
     line = _red_lines(build_primitives(AnnotationDoc(Path("x.png"), (800, 600), [a])))[0]
-    assert line.a == (0.0, 0.0) and line.b == (100.0, 0.0)
+    assert line.a == (0.0, 0.0) and 100.0 - line.b[0] == pytest.approx(INSET * 0.5)   # el palo acaba dentro de la punta (a la escala del documento)
 
 
 def test_arrow_de_largo_cero_no_dibuja_nada():

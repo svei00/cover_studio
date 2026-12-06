@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QToolButton,
     QVBoxLayout,
     QWidget,
+    QWidgetAction,
 )
 
 from core.annotate.bounds import items_outside_view, required_padding
@@ -39,6 +41,7 @@ from core.annotate.model import (
     HeadStyle,
     Highlight,
     HighlightMode,
+    Emoji,
     Icon,
     IconKind,
     IconStyle,
@@ -85,7 +88,10 @@ from core.annotate.style import (
     DEFAULT_TIP_ICON_SIZE,
     DYNAMIC_ARROW_WIDTH,
     DYNAMIC_HEAD_SIZE,
+    EMOJI_SIZE,
     MAX_ARROW_SHADOW,
+    MAX_EMOJI_SIZE,
+    MIN_EMOJI_SIZE,
     MAX_BRACKET_DEPTH,
     MAX_LABEL_SIZE,
     MAX_TIP_ICON_SIZE,
@@ -135,6 +141,7 @@ from core.annotate.style import (
 )
 from core.annotate import bracket as bracket_geometry
 from ui.annotate.controller import DEFAULT_REDACTION_BLOCK, EditController, Tool
+from ui.annotate.emoji_picker import EmojiPicker, emoji_font
 from core.annotate.align import Align, Distribute
 from ui.annotate.align_icons import align_icon, distribute_icon
 from ui.annotate.icon_pixmap import ICON_LABELS, icon_for
@@ -210,7 +217,8 @@ PRESET_LABELS = {
 }
 
 (_PAGE_EMPTY, _PAGE_MARKER, _PAGE_ARROW, _PAGE_STEP, _PAGE_TEXT, _PAGE_REDACTION, _PAGE_LENS,
- _PAGE_CROP, _PAGE_HIGHLIGHT, _PAGE_STROKE, _PAGE_FOCUS, _PAGE_ICON, _PAGE_MULTI, _PAGE_IMAGE, _PAGE_BRACKET) = range(15)
+ _PAGE_CROP, _PAGE_HIGHLIGHT, _PAGE_STROKE, _PAGE_FOCUS, _PAGE_ICON, _PAGE_MULTI, _PAGE_IMAGE, _PAGE_BRACKET,
+ _PAGE_EMOJI) = range(16)
 
 
 RESET_TIP = "Doble clic para restablecer el valor por defecto"
@@ -304,6 +312,7 @@ class PropertiesPanel(QWidget):
         self._pages.addWidget(self._build_multi_page())
         self._pages.addWidget(self._build_image_page())   # el orden DEBE coincidir con los indices _PAGE_*
         self._pages.addWidget(self._build_bracket_page())
+        self._pages.addWidget(self._build_emoji_page())
 
         # la pagina de la lupa es larga: el panel tiene scroll cuando la ventana es baja
         self._scroll = QScrollArea()
@@ -714,6 +723,39 @@ class PropertiesPanel(QWidget):
         self._marker_arrow_reset.setToolTip("Devuelve la flecha a la posicion automatica de su lado")
         self._marker_arrow_reset.clicked.connect(self._c.auto_place_selected_arrow)
         form.addRow(self._marker_arrow_reset)
+        self._marker_body = QComboBox()
+        for body, label in BODY_LABELS.items():
+            self._marker_body.addItem(label, body.value)
+        self._marker_body.currentIndexChanged.connect(lambda _i: self._on_marker_body_changed())
+        self._marker_arrow_rows = [self._field_row(form, "Cuerpo de la flecha", self._marker_body, "arrow_body", ArrowBody.UNIFORM)]
+        self._marker_arrow_width = QDoubleSpinBox()
+        self._marker_arrow_width.setRange(MIN_LINE_WIDTH, MAX_LINE_WIDTH)
+        self._marker_arrow_width.setDecimals(1)
+        self._marker_arrow_width.setSingleStep(0.5)
+        self._marker_arrow_width.setSuffix(" px")
+        self._marker_arrow_width.valueChanged.connect(lambda v: self._apply(arrow_width=float(v)))
+        self._marker_arrow_rows.append(self._field_row(
+            form, "Grosor de la flecha", self._marker_arrow_width, "arrow_width", lambda: self._marker_factory("arrow_width")))
+        self._marker_head_size = QSpinBox()
+        self._marker_head_size.setRange(round(MIN_HEAD_SIZE * 100), round(MAX_HEAD_SIZE * 100))
+        self._marker_head_size.setSingleStep(10)
+        self._marker_head_size.setSuffix(" %")
+        self._marker_head_size.setToolTip("Tamano de la punta (100 % = el de siempre para este grosor)")
+        self._marker_head_size.valueChanged.connect(lambda v: self._apply(arrow_head_size=v / 100))
+        self._marker_arrow_rows.append(self._field_row(
+            form, "Tamano de la punta", self._marker_head_size, "arrow_head_size",
+            lambda: self._marker_factory("arrow_head_size")))
+        self._marker_shadow = QCheckBox("Sombra suave en la flecha")
+        self._marker_shadow.setToolTip("Una sombra tenue debajo de la flecha (distinta del resplandor) para que parezca flotar")
+        self._marker_shadow.toggled.connect(lambda on: self._apply(arrow_shadow=on))
+        form.addRow(self._marker_shadow)
+        self._marker_shadow_strength = QSpinBox()
+        self._marker_shadow_strength.setRange(round(MIN_ARROW_SHADOW * 100), round(MAX_ARROW_SHADOW * 100))
+        self._marker_shadow_strength.setSingleStep(10)
+        self._marker_shadow_strength.setSuffix(" %")
+        self._marker_shadow_strength.valueChanged.connect(lambda v: self._apply(arrow_shadow_strength=v / 100))
+        self._marker_shadow_row = self._field_row(
+            form, "Intensidad de la sombra", self._marker_shadow_strength, "arrow_shadow_strength", 1.0)
         form.addRow(self._marker_glow)
         self._marker_stroke = self._color_row(form, "Recuadro", "stroke_color")
         self._marker_arrow_color = self._color_row(form, "Flecha", "arrow_color")
@@ -829,6 +871,25 @@ class PropertiesPanel(QWidget):
         for field in ("width", "head_size"):
             if getattr(item, field) == self._arrow_factory_for(item.body, field):
                 changes[field] = self._arrow_factory_for(body, field)
+        self._c.edit_selected(_merge=False, **changes)
+
+    def _marker_factory(self, field: str) -> float:
+        """Valor de fabrica del grosor o la punta de la flecha de un marcador segun su cuerpo (como en `_arrow_factory`)."""
+        item = self._c.edit_target()
+        body = item.arrow_body if isinstance(item, Marker) else ArrowBody.UNIFORM
+        return self._arrow_factory_for(body, "width" if field == "arrow_width" else "head_size")
+
+    def _on_marker_body_changed(self) -> None:
+        """Igual que `_on_arrow_body_changed`: un solo paso de deshacer; grosor y punta pasan al valor del cuerpo nuevo solo si
+        estaban en el de fabrica del anterior."""
+        item = self._c.selected_item()
+        if self._syncing or not isinstance(item, Marker):
+            return
+        body = ArrowBody(self._marker_body.currentData())
+        changes: dict = {"arrow_body": body}
+        for field, key in (("arrow_width", "width"), ("arrow_head_size", "head_size")):
+            if getattr(item, field) == self._arrow_factory_for(item.arrow_body, key):
+                changes[field] = self._arrow_factory_for(body, key)
         self._c.edit_selected(_merge=False, **changes)
 
     def _head_combo(self, field: str) -> QComboBox:
@@ -1003,6 +1064,47 @@ class PropertiesPanel(QWidget):
         self._icon_glow_color = self._color_row(form, "Color del resplandor", "glow_color")
         *self._icon_glow_spins, self._icon_glow_rows = self._glow_rows(form)
         return page
+
+    def _build_emoji_page(self) -> QWidget:
+        page = QWidget()
+        form = QFormLayout(page)
+        self._emoji_button = QToolButton()   # muestra el emoji del sello; su menu es el selector (cambia el del sello seleccionado)
+        self._emoji_button.setFont(emoji_font(20))
+        self._emoji_button.setPopupMode(QToolButton.InstantPopup)
+        self._emoji_button.setToolTip("Cambia el emoji de este sello")
+        menu = QMenu(self._emoji_button)
+        self._emoji_picker = EmojiPicker(menu)
+        action = QWidgetAction(menu)
+        action.setDefaultWidget(self._emoji_picker)
+        menu.addAction(action)
+        self._emoji_button.setMenu(menu)
+        self._emoji_picker.chosen.connect(self._on_emoji_chosen)
+        self._emoji_menu = menu
+        form.addRow("Emoji", self._emoji_button)
+        self._emoji_size = QDoubleSpinBox()
+        self._emoji_size.setRange(MIN_EMOJI_SIZE, MAX_EMOJI_SIZE)
+        self._emoji_size.setDecimals(1)
+        self._emoji_size.setSingleStep(2.0)
+        self._emoji_size.setSuffix(" px")
+        self._emoji_size.setToolTip("Radio del sello (la mitad de su ancho)")
+        self._emoji_size.valueChanged.connect(lambda v: self._apply(size=float(v)))
+        self._field_row(form, "Tamano", self._emoji_size, "size", EMOJI_SIZE)
+        self._emoji_shadow = QCheckBox("Sombra suave")
+        self._emoji_shadow.toggled.connect(lambda on: self._apply(shadow=on))
+        form.addRow(self._emoji_shadow)
+        self._emoji_shadow_strength = QSpinBox()
+        self._emoji_shadow_strength.setRange(round(MIN_ARROW_SHADOW * 100), round(MAX_ARROW_SHADOW * 100))
+        self._emoji_shadow_strength.setSingleStep(10)
+        self._emoji_shadow_strength.setSuffix(" %")
+        self._emoji_shadow_strength.valueChanged.connect(lambda v: self._apply(shadow_strength=v / 100))
+        self._emoji_shadow_row = self._field_row(form, "Intensidad de la sombra", self._emoji_shadow_strength, "shadow_strength", 1.0)
+        self._emoji_form = form
+        return page
+
+    def _on_emoji_chosen(self, char: str) -> None:
+        self._emoji_menu.close()
+        if not self._syncing:
+            self._c.edit_selected(_merge=False, char=char)
 
     def _on_icon_kind_changed(self) -> None:
         if self._syncing:
@@ -1418,6 +1520,19 @@ class PropertiesPanel(QWidget):
                 self._marker_arrow_reset.setVisible(item.custom_arrow and not group)
                 self._marker_arrow_hint.setVisible(item.arrow is not ArrowSide.NONE)
                 self._marker_glow.setChecked(item.glow)
+                has_arrow = item.arrow is not ArrowSide.NONE
+                self._set_combo(self._marker_body, item.arrow_body.value)
+                if abs(self._marker_arrow_width.value() - item.arrow_width) > 1e-9:
+                    self._marker_arrow_width.setValue(item.arrow_width)
+                if self._marker_head_size.value() != round(item.arrow_head_size * 100):
+                    self._marker_head_size.setValue(round(item.arrow_head_size * 100))
+                self._marker_shadow.setChecked(item.arrow_shadow)
+                if self._marker_shadow_strength.value() != round(item.arrow_shadow_strength * 100):
+                    self._marker_shadow_strength.setValue(round(item.arrow_shadow_strength * 100))
+                for row in self._marker_arrow_rows:
+                    self._marker_form.setRowVisible(row, has_arrow)
+                self._marker_form.setRowVisible(self._marker_shadow, has_arrow)
+                self._marker_form.setRowVisible(self._marker_shadow_row, has_arrow and item.arrow_shadow)
                 self._marker_stroke.set_value(item.stroke_color or pal.marker, item.stroke_color is not None)
                 self._marker_arrow_color.set_value(item.arrow_color or pal.arrow, item.arrow_color is not None)
                 self._marker_glow_color.set_value(item.glow_color or pal.glow, item.glow_color is not None)
@@ -1496,6 +1611,15 @@ class PropertiesPanel(QWidget):
                 self._icon_glow_color.set_value(item.glow_color or pal.glow, item.glow_color is not None)
                 self._icon_form.setRowVisible(self._icon_glow_color, item.glow)
                 self._sync_glow_rows(self._icon_form, self._icon_glow_spins, self._icon_glow_rows, item, item.glow)
+            elif isinstance(item, Emoji):
+                self._pages.setCurrentIndex(_PAGE_EMOJI)
+                self._title.setText("Emoji")
+                self._emoji_button.setText(item.char)
+                self._set_spin(self._emoji_size, item.size)
+                self._emoji_shadow.setChecked(item.shadow)
+                if self._emoji_shadow_strength.value() != round(item.shadow_strength * 100):
+                    self._emoji_shadow_strength.setValue(round(item.shadow_strength * 100))
+                self._emoji_form.setRowVisible(self._emoji_shadow_row, item.shadow)
             elif isinstance(item, TextLabel):
                 self._pages.setCurrentIndex(_PAGE_TEXT)
                 self._title.setText("Etiqueta de texto")

@@ -883,7 +883,23 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 - Panel de la flecha: Cuerpo (Parejo / Conico), Tamano de la punta, Trazado (Recto / Con codo / Curvo), Curvatura (solo en Curvo), Sombra
   suave + Intensidad (solo con sombra), ademas de lo de antes. Tests: `tests/test_annotate_arrow_dynamic.py` (incluye paridad Qt contra
   resvg de una flecha conica con sombra, una curva conica y una curva pareja).
-- No hecho: asa de arrastre para el grosor o la punta en el lienzo; que la flecha del Marcador sea dinamica; curva con dos asas (Bezier
+- **Punta en vertice (2026-12-05)**: el palo llegaba hasta el vertice del triangulo; como el triangulo se estrecha a cero ahi y el palo es grueso
+  y de remate plano, asomaba a los lados y la punta se veia roma al hacer zoom (en todas: Marcador, Flecha y Linea con punta). Ahora
+  `_line_parts` acorta el camino con `_trim_route` (recorre los tramos: vale en codo y curva) `style.ARROW_SHAFT_INSET` (1.0) largos
+  de punta en cada extremo que lleva punta de flecha (la de punto no: el circulo la tapa), de modo que el palo termina DENTRO del triangulo.
+  Nunca se come mas del 45 % del largo. Sombra, resplandor y cuerpo conico usan el camino ya acortado; la seleccion y las asas siguen
+  usando `arrow_path` completo. Tests: `tests/test_annotate_arrow_tip.py` (incluye una prueba de pixeles que falla sin el arreglo). Los
+  tests que fijaban el extremo del palo (`test_annotate_primitives`, `_line`, `_arrow_elbow`, `_marker_arrow`) se actualizaron a proposito.
+  Ojo: el `marker()` del skill social (`infographic_builder.py`) dibuja la flecha con el mismo defecto; no se toco.
+- **Flecha del Marcador dinamica (2026-12-05)**: `Marker` suma `arrow_body`, `arrow_width`, `arrow_head_size`, `arrow_shadow` y
+  `arrow_shadow_strength` (los mismos rasgos que `Arrow`; valores por defecto del MODELO = la flecha de siempre, un proyecto viejo abre
+  identico). `marker_primitives` dibuja la flecha con `_line_parts`, asi que comparte conico, punta, sombra y la punta en vertice. La
+  herramienta Marcador crea la dinamica (`DYNAMIC_*`); Recuadro y `Marcador sin flecha` no. La flecha AUTOMATICA se alarga con
+  `marker_arrow_length_factor` (raiz del tamano relativo de la punta, minimo 1) y `resolve_arrow_side` pide ese espacio. Panel: Cuerpo,
+  Grosor, Tamano de la punta y Sombra (solo si hay flecha); cambiar el cuerpo es UN paso y reacomoda grosor y punta si eran de fabrica
+  (`_on_marker_body_changed`). Tests: `tests/test_annotate_marker_arrow_shape.py`. **Sigue sin curva ni codo en la flecha del Marcador**
+  (su flecha es un segmento `(inicio, punta)` para la seleccion y las asas; llevarlo a un camino toca `edit.py` y el controlador).
+- No hecho: asa de arrastre para el grosor o la punta en el lienzo; curva con dos asas (Bezier
   cubica) para formas en S.
 
 ### Llave, corchete, parentesis y cota (`Bracket`)
@@ -916,3 +932,29 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 - No hecho: color propio del texto del pico (hoy lo da el preset), rayas en el trazo, una llave que se ajuste sola a lo seleccionado, y
   contenidos del pico distintos de texto e icono.
 
+### Emoji como sello (`Emoji`) - fase B de los iconos (2026-12-05)
+
+- **Que es**: una anotacion (`Emoji`: `center`, `char`, `size` = radio como el icono, `shadow`, `shadow_strength`) que dibuja un emoji de
+  la fuente del sistema como IMAGEN. El proyecto guarda solo el CARACTER (`io`: `"type": "emoji"`; un `char` sin emoji cae al check).
+  Es una anotacion normal: va por encima del bitmap, se ordena con las demas capas (Traer al frente...), se alinea, se mueve y se
+  selecciona por su cuadro. **No tiene asas de tamano**: el tamano se cambia en el panel (igual que el icono).
+- **Rasterizado** (`core/annotate/emoji.py`, sin Qt al importar): `render_emoji(char)` devuelve un RGBA cuadrado de `EMOJI_RENDER_PX` (320),
+  cacheado por (caracter, tamano). Primero Qt (`QPainter.drawText` con Segoe UI Emoji / Apple Color Emoji / Noto Color Emoji; es lo que se
+  ve en Win + . y da el estilo 3D de Windows 11), y si no hay aplicacion Qt con pantalla real (exportacion sin ventana, pruebas: la
+  plataforma `offscreen` no tiene fuentes de emoji) Pillow con el archivo de la fuente (`seguiemj.ttf`...; sale PLANO, mas simple que el de
+  Qt). Si nada funciona devuelve None y el sello no se dibuja (la exportacion sigue). `_normalize` recorta lo transparente y centra el glifo
+  llenando `EMOJI_FILL` (94 %) del cuadro, asi todos ocupan lo mismo. `set_renderer` es el gancho de las pruebas.
+- **Dibujo**: `primitives.emoji_primitives` = dos `PImage` rect: la sombra (`key=emoji.shadow_key(e)`, "emoji-<id>-shadow") y el emoji
+  (`emoji.image_key(e)`, "emoji-<id>"). La sombra es la SILUETA del emoji desenfocada (`emoji.render_shadow(char, strength)`: alfa del
+  glifo + desenfoque, con margen `EMOJI_SHADOW_PAD`, cacheada por (caracter, intensidad)), desplazada hacia abajo `EMOJI_SHADOW_DY`; asi
+  sigue la forma de cada emoji (un disco gris se veia como una mancha). Las imagenes las aporta quien dibuja, igual que los recortes de
+  las lupas: `emoji.emoji_images(items)` (emoji y, si `shadow`, su sombra) se mezcla con `lens_crops` en `svg.build_svg` y en
+  `AnnotateTab._lens_images` (para Qt, convertida y cacheada). Qt y resvg pintan lo mismo (verificado exportando un PNG real).
+- **Primer emoji** (`first_emoji`): de lo que se escribe o pega toma el primero con sus modificadores (tono de piel, VS16, ZWJ, banderas,
+  teclas); texto sin emoji da "" (no se crea un sello con una letra). Sin `(c)`, `(R)` ni `TM`.
+- **UI**: boton "Emoji" (`Tool.EMOJI`, sticky; el boton muestra el ultimo elegido) con la flecha que abre `ui/annotate/emoji_picker.py`: rejilla
+  de ~60 emojis utiles (`emoji.CURATED`: marcas, manos y caras, flechas, oficina, colores) y un cuadro para escribir o pegar otro (Win + .).
+  Elegir uno activa la herramienta; el clic coloca el sello. Panel (`_PAGE_EMOJI`): boton con el emoji (abre el mismo selector y cambia el
+  del sello seleccionado), Tamano, Sombra suave e Intensidad. Tests: `tests/test_annotate_emoji.py`.
+- **Limites**: en otro sistema el emoji se ve distinto (depende de la fuente); en un equipo sin fuente de emoji no se ve (la exportacion
+  avisa solo por el vacio). Giro, espejo y opacidad no existen (no se pidieron).

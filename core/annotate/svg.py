@@ -27,6 +27,7 @@ from core.annotate.primitives import (
     build_primitives,
     doc_scale,
 )
+from core.annotate.emoji import emoji_images
 from core.annotate.raster import apply_overlays, apply_redactions, apply_spotlight, lens_crops, load_image, overlay_frame
 from core.geometry import escape_xml, render_png, render_png_bytes
 
@@ -217,8 +218,8 @@ def build_svg(doc: AnnotationDoc) -> str:
     redacted = apply_redactions(apply_overlays(image, doc.items, doc_scale(doc)), doc.items)
     # las lupas se recortan de la imagen pixelada y SIN foco: el foco solo afecta al fondo
     frame = overlay_frame(doc.items, doc.view, doc.padding, doc_scale(doc))
-    return to_svg(
-        doc, apply_spotlight(redacted, doc.items), build_primitives(doc), lens_crops(redacted, doc.items), frame)
+    crops = {**lens_crops(redacted, doc.items), **emoji_images(doc.items)}   # recortes de las lupas e imagen de cada emoji sello
+    return to_svg(doc, apply_spotlight(redacted, doc.items), build_primitives(doc), crops, frame)
 
 
 def _check_not_original(doc: AnnotationDoc, output_path: Path, allow_overwrite: bool) -> None:

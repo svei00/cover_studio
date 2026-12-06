@@ -90,7 +90,7 @@ El CODO en angulo recto tambien esta hecho (`connector_route`, `PPath`; `tests/t
 
 ### 3.1c Iconos vectoriales (check, cruz, alerta, info, pregunta, estrella, mas, menos): HECHO (fase A)
 Ver `docs/arquitectura-anotar.md` ("Iconos vectoriales"). Botones Check / Cruz / Icono(menu). Tests: `test_annotate_icons.py`,
-`test_annotate_icons_ui.py`. **Fase B pendiente (Svei la quiere despues):** emojis de Windows como stickers (boton que abre
+`test_annotate_icons_ui.py`. **Fase B HECHA el 2026-12-05 (ver `docs/arquitectura-anotar.md`, "Emoji como sello"); lo que sigue describe el plan original:** emojis de Windows como stickers (boton que abre
 Win+. o selector propio; Qt rasteriza el glifo a color con Segoe UI Emoji; se incrusta como imagen; el proyecto guarda el
 caracter). Antes de prometerla, MEDIR que Qt los dibuje a color con ese metodo (hoy Texto los pinta monocromos en pantalla).
 

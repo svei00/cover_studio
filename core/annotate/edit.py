@@ -19,6 +19,7 @@ from core.annotate.model import (
     Bracket,
     ConnectorRoute,
     Highlight,
+    Emoji,
     Icon,
     ImageOverlay,
     Magnifier,
@@ -155,6 +156,9 @@ def hit_item(
         return dx <= reach and dy <= reach
     if isinstance(item, Icon):
         return math.hypot(p[0] - item.center[0], p[1] - item.center[1]) <= item.size * scale + tol / 2
+    if isinstance(item, Emoji):
+        return _contains(Rect(item.center[0] - item.size * scale, item.center[1] - item.size * scale,
+                              2 * item.size * scale, 2 * item.size * scale).inflate(tol / 2), p)
     if isinstance(item, TextLabel):
         return _contains(label_box(item, scale).inflate(tol / 2), p)
     if isinstance(item, Magnifier):
@@ -298,7 +302,7 @@ def selection_rect(item: Annotation, scale: float) -> Rect:
     if isinstance(item, StepBadge):
         r = step_extent(item, scale)
         return Rect(item.center[0] - r, item.center[1] - r, 2 * r, 2 * r)
-    if isinstance(item, Icon):
+    if isinstance(item, (Icon, Emoji)):
         r = item.size * scale
         return Rect(item.center[0] - r, item.center[1] - r, 2 * r, 2 * r)
     if isinstance(item, Magnifier):
@@ -378,7 +382,7 @@ def move_item(
             start=(item.start[0] + dx, item.start[1] + dy),
             end=(item.end[0] + dx, item.end[1] + dy),
         )
-    if isinstance(item, (StepBadge, Icon)):
+    if isinstance(item, (StepBadge, Icon, Emoji)):
         return replace(item, center=(item.center[0] + dx, item.center[1] + dy))
     if isinstance(item, TextLabel):
         return replace(item, pos=(item.pos[0] + dx, item.pos[1] + dy))
