@@ -31,6 +31,7 @@ def _text(step: StepBadge):
 
 @pytest.mark.parametrize("number, numbering, label", [
     (3, StepNumbering.NUMBER, "3"),
+    (1, StepNumbering.ORDINAL, "1º"), (12, StepNumbering.ORDINAL, "12º"),
     (1, StepNumbering.UPPER, "A"), (26, StepNumbering.UPPER, "Z"), (27, StepNumbering.UPPER, "AA"),
     (2, StepNumbering.LOWER, "b"), (28, StepNumbering.LOWER, "ab"),
     (4, StepNumbering.ROMAN, "IV"), (14, StepNumbering.ROMAN, "XIV"), (999, StepNumbering.ROMAN, "CMXCIX"),

@@ -987,7 +987,7 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 
 - **Barra**: "Guardar tambien el SVG" y "Abrir carpeta" viven en la fila del zoom: arriba no caben en pantallas de 1366 (`test_la_barra_superior_no_obliga_a_una_ventana_mas_ancha`).
 
-## Formato del paso: 1, A, a, I, i (2026-12-06)
+## Formato del paso: 1, 1º, A, a, I, i (2026-12-06)
 
 - `StepBadge.number` sigue siendo un entero; `numbering` (`StepNumbering`) solo dice como se escribe
   (`core/annotate/numbering.py::step_label`; despues de la Z sigue AA, AB, como las columnas de Excel).
@@ -996,3 +996,5 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 - Con tamano automatico, un texto ancho (XXXVIII) se encoge hasta `STEP_LABEL_MAX_WIDTH`; los numeros y el
   tamano puesto a mano se dibujan como antes. Un proyecto sin `numbering` abre con numeros.
 - Tests: `tests/test_annotate_step_numbering.py`.
+- El panel de propiedades mide `PANEL_WIDTH` (370): con 290 el borde derecho salia cortado. Si una pagina nueva
+  pide mas de 340 px hay que subirlo; se mide en la ventana real (las fuentes offscreen de las pruebas son otras).

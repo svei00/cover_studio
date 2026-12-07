@@ -74,6 +74,7 @@ class StepShape(str, Enum):
 
 class StepNumbering(str, Enum):
     NUMBER = "number"             # 1, 2, 3
+    ORDINAL = "ordinal"           # 1º, 2º, 3º
     UPPER = "upper"               # A, B, C
     LOWER = "lower"               # a, b, c
     ROMAN = "roman"               # I, II, III

@@ -188,8 +188,12 @@ DISTRIBUTE_TIPS = {
 }
 ICON_STYLE_LABELS = {IconStyle.SEAL: "Sello", IconStyle.OUTLINE: "Contorno", IconStyle.SYMBOL: "Solo simbolo"}
 HEAD_LABELS = {HeadStyle.NONE: "Sin punta", HeadStyle.ARROW: "Flecha", HeadStyle.DOT: "Punto"}
+# sin scroll horizontal, el panel debe caber la pagina mas ancha (325 px en Windows) mas margenes y barra vertical;
+# con 290 el borde derecho salia cortado. Se mide en la ventana real: las fuentes de las pruebas (offscreen) son otras.
+PANEL_WIDTH = 370
 STEP_NUMBERING_LABELS = {
     StepNumbering.NUMBER: "1, 2, 3",
+    StepNumbering.ORDINAL: "1º, 2º, 3º",
     StepNumbering.UPPER: "A, B, C",
     StepNumbering.LOWER: "a, b, c",
     StepNumbering.ROMAN: "I, II, III",
@@ -297,7 +301,7 @@ class PropertiesPanel(QWidget):
         self._c = controller
         self._syncing = False
         self._resets: list[tuple[QToolButton, Callable[[], bool]]] = []
-        self.setFixedWidth(290)
+        self.setFixedWidth(PANEL_WIDTH)
 
         self._title = QLabel("Propiedades")
         font = self._title.font()
