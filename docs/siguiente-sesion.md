@@ -68,9 +68,9 @@ Al empezar: corre `git status` y `git log --oneline -5`, y la suite completa.
 - **Hay una sesion WEB (Claude Code en la web) que tambien commitea sola** (autor "Claude", sin pedirlo; p. ej. `03a0818`..`ed7d41a`). Antes de
   trabajar, `git log --format='%h %an %s' -10` para ver si hay commits que no conoces y lee lo que documentaron; si el remoto avanzo mientras
   tienes commits locales sin subir, hay que integrar (`git pull --rebase`) antes de empujar.
-- **Todo va a `main` (orden del 2026-12-05):** haz el commit y el push tu mismo, sin ramas aparte (si la sesion arranca en un
-  worktree, al terminar avanza `main` y empuja: su app corre desde `D:\repos\cover_studio`). Mensaje corto en texto plano, sin
-  Co-Authored-By.
+- **Todo va a `main`, pero los commits los hace el usuario** (corregido el 2026-12-06): no commitees ni empujes salvo que lo pida
+  en ese momento. Deja los cambios sin commit en `D:\repos\cover_studio` (su app corre desde ahi; si la sesion arranca en un
+  worktree, dilo y pasalos al final) y dale los comandos. Mensaje corto en texto plano, sin Co-Authored-By.
 - Verifica con tests Y mirando el resultado en la ventana REAL (ver trampas). Si algo se puede medir, mide.
 - No repitas lo ya decidido ni vuelvas a ofrecer opciones que descarto.
 

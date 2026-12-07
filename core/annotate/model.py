@@ -72,6 +72,14 @@ class StepShape(str, Enum):
     DIAMOND = "diamond"
 
 
+class StepNumbering(str, Enum):
+    NUMBER = "number"             # 1, 2, 3
+    UPPER = "upper"               # A, B, C
+    LOWER = "lower"               # a, b, c
+    ROMAN = "roman"               # I, II, III
+    ROMAN_LOWER = "roman_lower"   # i, ii, iii
+
+
 class HighlightMode(str, Enum):
     MARKER = "marker"     # multiplica el color con lo de abajo: el texto negro sigue negro (fondos claros)
     OVERLAY = "overlay"   # color translucido normal: tambien se ve sobre fondos oscuros
@@ -264,6 +272,7 @@ class StepBadge:
     glow_color: str | None = None
     glow_strength: float = DEFAULT_GLOW_STRENGTH
     glow_size: float = DEFAULT_GLOW_SIZE
+    numbering: StepNumbering = StepNumbering.NUMBER   # como se escribe `number`
 
 
 @dataclass(frozen=True)

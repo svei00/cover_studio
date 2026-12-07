@@ -13,6 +13,7 @@ from core.annotate import bracket as bracket_geometry
 from core.annotate import freehand, icons, lens, style
 from core.annotate.emoji import image_key as emoji_image_key
 from core.annotate.emoji import shadow_key as emoji_shadow_key
+from core.annotate.numbering import step_label
 from core.annotate.palette import BRAND_PALETTE, Palette
 from core.annotate.model import (
     Annotation,
@@ -36,6 +37,7 @@ from core.annotate.model import (
     PenMode,
     Rect,
     StepBadge,
+    StepNumbering,
     StepShape,
     Stroke,
     TextAlign,
@@ -577,7 +579,12 @@ def step_primitives(s: StepBadge, scale: float, palette: Palette = BRAND_PALETTE
     number_color = s.number_color or border
     r = s.size * scale
     sw = s.border_width * scale
+    label = step_label(s.number, s.numbering)
     font = (s.number_size if s.number_size else s.size * style.STEP_NUMBER_RATIO) * scale
+    if s.numbering is not StepNumbering.NUMBER and not s.number_size:   # "XVIII" no cabe: en automatico se encoge
+        width = measure_line(label, 100.0, True) * font / 100.0   # medir en grande: la fuente chica redondea
+        if width > r * style.STEP_LABEL_MAX_WIDTH:
+            font *= r * style.STEP_LABEL_MAX_WIDTH / width
     cx, cy = s.center
     box = Rect(cx - r, cy - r, 2 * r, 2 * r)
     corner = r * style.STEP_ROUNDED_CORNER if s.shape is StepShape.ROUNDED else 0.0
@@ -600,7 +607,7 @@ def step_primitives(s: StepBadge, scale: float, palette: Palette = BRAND_PALETTE
         out.append(PPolygon(_diamond(s.center, r * style.STEP_DIAMOND_FACTOR), fill, border, sw))
     else:
         out.append(PRect(box, border, sw, 1.0, corner, fill=fill))
-    out.append(PText(s.center, str(s.number), font, number_color, True, "middle"))
+    out.append(PText(s.center, label, font, number_color, True, "middle"))
     return out
 
 

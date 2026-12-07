@@ -54,6 +54,7 @@ from core.annotate.model import (
     Redaction,
     Spotlight,
     StepBadge,
+    StepNumbering,
     StepShape,
     Stroke,
     TextAlign,
@@ -187,6 +188,13 @@ DISTRIBUTE_TIPS = {
 }
 ICON_STYLE_LABELS = {IconStyle.SEAL: "Sello", IconStyle.OUTLINE: "Contorno", IconStyle.SYMBOL: "Solo simbolo"}
 HEAD_LABELS = {HeadStyle.NONE: "Sin punta", HeadStyle.ARROW: "Flecha", HeadStyle.DOT: "Punto"}
+STEP_NUMBERING_LABELS = {
+    StepNumbering.NUMBER: "1, 2, 3",
+    StepNumbering.UPPER: "A, B, C",
+    StepNumbering.LOWER: "a, b, c",
+    StepNumbering.ROMAN: "I, II, III",
+    StepNumbering.ROMAN_LOWER: "i, ii, iii",
+}
 STEP_SHAPE_LABELS = {
     StepShape.CIRCLE: "Circulo",
     StepShape.SQUARE: "Cuadrado",
@@ -939,6 +947,14 @@ class PropertiesPanel(QWidget):
         self._step_number.setRange(1, 999)
         self._step_number.valueChanged.connect(lambda v: self._apply(number=v))
         form.addRow("Numero", self._step_number)
+        self._step_numbering = QComboBox()
+        for numbering, label in STEP_NUMBERING_LABELS.items():
+            self._step_numbering.addItem(label, numbering.value)
+        self._step_numbering.setToolTip("Los pasos que pongas despues siguen la serie del ultimo")
+        self._step_numbering.currentIndexChanged.connect(
+            lambda _i: self._apply(numbering=StepNumbering(self._step_numbering.currentData()))
+        )
+        self._field_row(form, "Formato", self._step_numbering, "numbering", StepNumbering.NUMBER)
         self._step_shape = QComboBox()
         for shape, label in STEP_SHAPE_LABELS.items():
             self._step_shape.addItem(label, shape.value)
@@ -1625,6 +1641,7 @@ class PropertiesPanel(QWidget):
                     self._step_number.setValue(item.number)
                 self._step_form.setRowVisible(self._step_number, not group)   # el numero es de cada paso
                 self._step_color.set_value(item.color or pal.step, item.color is not None)
+                self._set_combo(self._step_numbering, item.numbering.value)
                 self._set_combo(self._step_shape, item.shape.value)
                 self._step_fill.set_value(item.fill_color or CARD_FILL, item.fill_color is not None)
                 self._step_number_color.set_value(

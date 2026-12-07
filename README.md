@@ -45,7 +45,7 @@ Anota capturas de pantalla con la identidad visual de Excel Solutions.
 1. Abre una captura (**Abrir...**, arrastrándola a la ventana, o pegándola con `CTRL + V`;
    las pegadas se guardan en la carpeta Imágenes, subcarpeta Cover Studio).
 2. Elige una herramienta y dibuja sobre la captura: **Marcador** (recuadro con
-   resplandor dorado y flecha), **Flecha**, **Paso** (círculo numerado), **Texto**
+   resplandor dorado y flecha), **Flecha**, **Paso** (círculo numerado: 1, A, a, I o i, en «Formato»), **Texto**
    (etiqueta con estilos Nota, Nota 2 post-it, Exito, Alerta, Alerta 2 roja y Libre; con color de letra
    y opacidad), **Pixelar** (para anonimizar RFC, nombres, UUID)
    y **Lupa** (amplía una zona en un lente aparte: circular, ovalada, o rectangular con

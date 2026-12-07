@@ -99,6 +99,7 @@ from core.annotate.model import (
     Spotlight,
     TipContent,
     StepBadge,
+    StepNumbering,
     StepShape,
     Stroke,
     TextAlign,
@@ -274,7 +275,7 @@ def item_to_dict(item: Annotation) -> dict:
                 "color": item.color, "shape": item.shape.value, "fill_color": item.fill_color,
                 "number_color": item.number_color, "size": item.size, "number_size": item.number_size,
                 "border_width": item.border_width, "glow": item.glow, "glow_color": item.glow_color,
-                "glow_strength": item.glow_strength, "glow_size": item.glow_size}
+                "glow_strength": item.glow_strength, "glow_size": item.glow_size, "numbering": item.numbering.value}
     if isinstance(item, Icon):
         return {"type": "icon", "id": item.id, "center": list(item.center), "kind": item.kind.value,
                 "style": item.style.value, "color": item.color, "glyph_color": item.glyph_color, "size": item.size,
@@ -392,6 +393,7 @@ def item_from_dict(data: dict) -> Annotation:
                 _number_or_default(data.get("border_width"), MIN_STEP_STROKE, MAX_STEP_STROKE, STEP_STROKE),
                 data.get("glow") is True, _color_or_none(data.get("glow_color")),
                 _glow_strength(data.get("glow_strength")), _glow_size(data.get("glow_size")),
+                _enum_or_default(StepNumbering, data.get("numbering"), StepNumbering.NUMBER),
             )
         if kind == "icon":
             return Icon(

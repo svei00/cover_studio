@@ -28,6 +28,7 @@ from core.annotate.model import (
     Redaction,
     Spotlight,
     StepBadge,
+    StepNumbering,
     StepShape,
     Stroke,
     TextLabel,
@@ -72,8 +73,17 @@ def new_id(items: Sequence[Annotation], prefix: str = "a") -> str:
     return f"{prefix}{max(used, default=0) + 1}"
 
 
-def next_step_number(items: Sequence[Annotation]) -> int:
-    return max((i.number for i in items if isinstance(i, StepBadge)), default=0) + 1
+def next_step_number(items: Sequence[Annotation], numbering: StepNumbering = StepNumbering.NUMBER) -> int:
+    """El siguiente de la serie: cada numeracion (1, A, I...) cuenta por separado."""
+    return max((i.number for i in items if isinstance(i, StepBadge) and i.numbering is numbering), default=0) + 1
+
+
+def last_step_numbering(items: Sequence[Annotation]) -> StepNumbering:
+    """La numeracion del paso mas reciente (el de id mas alto, no el de mas arriba): un paso nuevo sigue esa serie."""
+    steps = [i for i in items if isinstance(i, StepBadge)]
+    if not steps:
+        return StepNumbering.NUMBER
+    return max(reversed(steps), key=lambda s: int(m.group()) if (m := re.search(r"\d+$", s.id)) else 0).numbering
 
 
 def duplicate_items(items: Sequence[Annotation], selected: Sequence[Annotation], offset: float) -> list[Annotation]:
@@ -87,7 +97,7 @@ def duplicate_items(items: Sequence[Annotation], selected: Sequence[Annotation],
             continue
         changes: dict = {"id": new_id(everything)}
         if isinstance(item, StepBadge):
-            changes["number"] = next_step_number(everything)
+            changes["number"] = next_step_number(everything, item.numbering)
         copy = move_item(replace(item, **changes), offset, offset)
         everything.append(copy)
         copies.append(copy)

@@ -154,6 +154,7 @@ STEP_RADIUS = 20.0
 STEP_STROKE = 2.5
 STEP_FONT_SIZE = 17.0
 STEP_NUMBER_RATIO = STEP_FONT_SIZE / STEP_RADIUS   # tamano automatico del numero respecto al paso
+STEP_LABEL_MAX_WIDTH = 1.5      # ancho maximo de las letras o romanos, como fraccion del radio
 STEP_DIAMOND_FACTOR = 1.25      # semidiagonal del rombo / radio: misma area que el circulo
 STEP_ROUNDED_CORNER = 0.4       # esquinas del cuadrado redondeado, como fraccion del radio
 MIN_STEP_SIZE = 8.0

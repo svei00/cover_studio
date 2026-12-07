@@ -547,7 +547,9 @@ class EditController(QObject):
         ):
             self._begin_create(p)
         elif self.tool is Tool.STEP:
-            item = StepBadge(edit.new_id(self.doc.items), p, edit.next_step_number(self.doc.items))
+            numbering = edit.last_step_numbering(self.doc.items)
+            item = StepBadge(edit.new_id(self.doc.items), p, edit.next_step_number(self.doc.items, numbering),
+                             numbering=numbering)
             self._commit_new(item)
         elif self.tool in (Tool.CHECK, Tool.CROSS, Tool.ICON):
             kind = {Tool.CHECK: IconKind.CHECK, Tool.CROSS: IconKind.CROSS}.get(self.tool, self.icon_kind)

@@ -986,3 +986,13 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 - Tests: `tests/test_annotate_copy_and_duplicate.py`.
 
 - **Barra**: "Guardar tambien el SVG" y "Abrir carpeta" viven en la fila del zoom: arriba no caben en pantallas de 1366 (`test_la_barra_superior_no_obliga_a_una_ventana_mas_ancha`).
+
+## Formato del paso: 1, A, a, I, i (2026-12-06)
+
+- `StepBadge.number` sigue siendo un entero; `numbering` (`StepNumbering`) solo dice como se escribe
+  (`core/annotate/numbering.py::step_label`; despues de la Z sigue AA, AB, como las columnas de Excel).
+- Cada formato cuenta su propia serie. Un paso nuevo sigue el formato del paso mas reciente (id mas alto);
+  duplicar continua la serie del original. Cambiar el formato no cambia el numero.
+- Con tamano automatico, un texto ancho (XXXVIII) se encoge hasta `STEP_LABEL_MAX_WIDTH`; los numeros y el
+  tamano puesto a mano se dibujan como antes. Un proyecto sin `numbering` abre con numeros.
+- Tests: `tests/test_annotate_step_numbering.py`.
