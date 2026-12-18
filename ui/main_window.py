@@ -58,7 +58,7 @@ from ui.annotate.tab import AnnotateTab
 from ui.brand_dialog import BrandDialog
 from ui.dialogs import OverwriteConfirmDialog
 from ui.preview import PreviewWidget
-from ui.widgets import ColorPickerButton, SliderSpinBox
+from ui.widgets import ColorPickerButton, HomeToStartFilter, SliderSpinBox
 
 PREVIEW_DEBOUNCE_MS = 250
 
@@ -314,6 +314,11 @@ class MainWindow(QMainWindow):
         self.subtitle_edit = QLineEdit()
         self.subtitle_edit.setPlaceholderText("Vacio = sin subtitulo")
         layout.addWidget(self.subtitle_edit)
+
+        # Inicio / Ctrl+Inicio: cursor al principio del texto completo en los dos campos
+        self._home_filter = HomeToStartFilter(self)
+        self.title_edit.installEventFilter(self._home_filter)
+        self.subtitle_edit.installEventFilter(self._home_filter)
 
         photo_row = QWidget()
         photo_layout = QHBoxLayout(photo_row)

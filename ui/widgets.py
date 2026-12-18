@@ -5,18 +5,45 @@ from __future__ import annotations
 
 import sys
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QColorDialog,
     QDoubleSpinBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QSlider,
     QSpinBox,
     QWidget,
 )
+
+
+class HomeToStartFilter(QObject):
+    """Hace que Inicio y Ctrl+Inicio lleven el cursor al principio de todo el campo.
+
+    En QLineEdit Ctrl+Inicio no hace nada y en QPlainTextEdit Inicio solo salta al principio
+    de la linea visible; aqui ambos van al inicio del texto completo.
+    """
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt override)
+        if (
+            event.type() == QEvent.KeyPress
+            and event.key() == Qt.Key_Home
+            and not (event.modifiers() & Qt.ShiftModifier)
+        ):
+            if isinstance(obj, QLineEdit):
+                obj.setCursorPosition(0)
+                return True
+            if isinstance(obj, QPlainTextEdit):
+                cursor = obj.textCursor()
+                cursor.movePosition(cursor.MoveOperation.Start)
+                obj.setTextCursor(cursor)
+                return True
+        return super().eventFilter(obj, event)
+
 
 from core.user_settings import MAX_CUSTOM_COLORS, UserSettingsError, load_custom_colors, save_custom_colors
 
