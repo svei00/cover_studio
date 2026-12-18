@@ -222,8 +222,8 @@ def test_el_lienzo_pinta_asas_de_la_seleccion(tab):
 
 
 def test_hay_un_boton_para_el_marcador_sin_flecha_y_el_panel_lo_refleja(tab):
-    assert tab.tool_buttons[Tool.MARKER].text() == "Marcador"
-    assert tab.tool_buttons[Tool.MARKER_PLAIN].text() == "Recuadro"
+    assert tab.tool_buttons[Tool.MARKER].text() == "Marco con flecha"
+    assert tab.tool_buttons[Tool.MARKER_PLAIN].text() == "Marco"
     assert "sin flecha" in tab.tool_buttons[Tool.MARKER_PLAIN].toolTip().lower()
     tab.tool_buttons[Tool.MARKER_PLAIN].click()
     drag(tab.canvas, (100.0, 100.0), (300.0, 180.0))

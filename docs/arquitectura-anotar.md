@@ -457,9 +457,9 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
   restablecer; sin conector se ocultan los controles del conector. El panel ahora esta en un `QScrollArea` y las
   paginas que no se ven no cuentan para su alto (`_fit_page_size`).
 
-### Texto: color de la letra, opacidad y estilos "Alerta 2" / "Nota 2"
+### Texto: color de la letra, opacidad y estilos "Alerta" / "Alerta 2" / "Nota 2"
 
-- `TextLabel.opacity` (0 a 1, 1 por defecto) atenua TODA la etiqueta: letra, fondo y borde. El fondo ademas
+- `TextLabel.opacity` (0 a 1; 1 en el modelo y en un JSON viejo sin la clave) atenua TODA la etiqueta: letra, fondo y borde. El fondo ademas
   conserva su `bg_opacity` propio (queda `bg_opacity * opacity`). `PText.opacity` es nuevo; el SVG escribe
   `opacity="..."` en el `<text>` solo si es menor a 1 (al 100 % el SVG es identico al de siempre) y en una letra
   con contorno atenua letra y contorno juntos. El pintor de Qt usa `setOpacity`. Un JSON viejo sin la clave abre
@@ -470,7 +470,10 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 - `TEXT_PRESETS` suma `alerta2` (fondo `#D32F2F`, borde `#8E1B1B`, letra blanca, mismo borde de 3 px que Alerta)
   y `nota2` (fondo `#FFF3A3`, borde `#E0C84A`, letra `#333333`, mismo borde que Nota). Los presets solo fijan
   colores: tamano, alineacion, negrita y opacidad se conservan al elegirlos. Aparecen en el combo "Estilo" junto
-  a Nota y Alerta (`PRESET_LABELS`). Las originales no cambiaron.
+  a Nota y Alerta (`PRESET_LABELS`). Las claves no cambiaron (compatibilidad); los NOMBRES se intercambiaron el
+  2026-12-18: `alerta2` se llama "Alerta" (el rojo #D32F2F) y es el estilo por defecto de Texto y del pico de Llave;
+  `alerta` se llama "Alerta 2" (fondo de tarjeta con borde #621132). Las etiquetas nuevas y el texto de Llave nacen
+  con opacidad 80 % (`style.TEXT_DEFAULT_OPACITY`); el restablecer de "Opacidad" en los dos paneles vuelve a 80 %.
 - Error corregido de paso: al envolver el panel en un `QScrollArea` la pagina se estiraba y el formulario
   repartia el espacio sobrante entre sus filas; ahora la pagina va en un contenedor con relleno debajo.
 
@@ -494,7 +497,8 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 
 ### Lupa: resplandor del conector
 
-- `Magnifier.connector_glow` (apagado por defecto; su color es `glow_color`, el mismo del resplandor del lente). Es un
+- `Magnifier.connector_glow` (apagado por defecto en el modelo y en un proyecto viejo; la lupa NUEVA nace con el encendido, como el
+  resplandor del lente, el conector `#621132` y trazado con codo; su color es `glow_color`, el mismo del resplandor del lente). Es un
   halo de 9 lineas apiladas por segmento (la mas ancha y tenue primero), con el mismo alcance y progresion que los
   anillos del lente (`style.GLOW_RINGS`, opacidad x `CONNECTOR_GLOW_STRENGTH`). Llevan las rayas y el remate del
   conector y van DEBAJO de su contorno navy y de su trazo. Se probo primero la franja simple de las flechas (30 %) y
@@ -503,9 +507,10 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 
 ### Portada: arrastrar el subtitulo (y el bug de la banda)
 
-- `CoverConfig.subtitle_x/subtitle_y`: esquina superior izquierda elegida arrastrando (None = la del combo;
-  van juntas; un valor danado o incompleto en un preset se ignora). `compute_subtitle_layout` la respeta y la
-  limita al lienzo. Elegir una posicion en el combo la suelta; el boton "Volver a la posicion automatica" tambien.
+- `CoverConfig.subtitle_x/subtitle_y`: esquina superior izquierda elegida arrastrando (None = la del combo; cada eje
+  es independiente desde 2026-12-09 y un valor danado en un preset se ignora solo en ese eje). `compute_subtitle_layout`
+  la respeta y la limita al lienzo. Elegir una posicion en el combo la suelta; el boton "Volver a la posicion
+  automatica" tambien: vuelven a la posicion de fabrica (X segun el combo, Y = `DEFAULT_SUBTITLE_Y`), no al borde.
   Se redondea a pixeles enteros: un borde de 2 px entre dos pixeles sale difuso.
 - `PreviewWidget` conoce el rect de la banda y el del subtitulo (la senal `finished` ahora trae los dos) y decide
   que se arrastra con `_target_at`: el subtitulo gana si se solapan (esta dibujado encima). Emite
@@ -754,11 +759,14 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 - Seleccion: el clic acepta cualquiera de los dos tramos (`edit.hit_item`); las asas siguen en `start` y `end`. JSON: `"route"` y
   `"elbow_vertical_first"`; ausentes o invalidos = recta. Panel: "Trazado" (Recto / Con codo) y "Codo: salir en vertical".
 - La flecha automatica del Marcador no lleva codo (solo `Arrow`, que es tambien la herramienta Linea).
-- **Z (dos esquinas)**: `Arrow.elbow_z` (False = L) y `Arrow.elbow_split` (0..1, 0.5 = tramo del medio a la mitad del recorrido). Sale y
+- **Z (dos esquinas)**: `Arrow.elbow_z` (False = L) y `Arrow.elbow_split` (0.5 = tramo del medio a la mitad del recorrido; rango
+  -1..2, `style.MIN_ELBOW_SPLIT`/`MAX_ELBOW_SPLIT`). Sale y
   llega en el mismo eje: horizontal-vertical-horizontal, o con `elbow_vertical_first` vertical-horizontal-vertical. En 0 o 1 degenera en
-  L y alineada en recta (`lens.simplify_path` quita puntos repetidos). Panel: "Forma del codo" (L / Z) y "Tramo del medio" (solo en Z).
-  En el lienzo, `Handle.MID` (circulo azul, en la mitad del tramo del medio; `edit.z_middle_handle`) se arrastra a lo largo del recorrido: solo
-  cuenta la coordenada del eje en que se desplaza, se limita a 0..1 y a menos de `MID_SNAP` (3 %) del centro se pega a 0.5. No existe si
+  L y alineada en recta (`lens.simplify_path` quita puntos repetidos). Panel: "Forma del codo" (L / Z) y "Tramo del medio" (-100 a 200 %,
+  solo en Z). En el lienzo, `Handle.MID` (circulo azul, en la mitad del tramo del medio; `edit.z_middle_handle`) se arrastra a lo largo del recorrido: solo
+  cuenta la coordenada del eje en que se desplaza y a menos de `MID_SNAP` (3 %) del centro se pega a 0.5. **Arrastrarlo mas alla del inicio o
+  del final (split fuera de 0..1) hace que el tramo del medio pase de largo y la Z invierta la direccion de su escalon**, en vez de quedarse
+  pegada en 0 o 1 como una L deforme. No existe si
   no es Z o si inicio y final coinciden en ese eje. Un arrastre es UN paso de deshacer.
 
 ### Pegar encima (imagen pegada sobre la captura) — fase 1
@@ -910,6 +918,10 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
   del medio y "salir en vertical", cada uno solo cuando aplica. La flecha AUTOMATICA es horizontal o vertical, asi que un codo sobre ella se ve
   recto hasta que se mueve la punta (lo dice el tooltip del Trazado; el texto de ayuda de la pagina no se alarga porque un texto largo ahi agranda el piso de alto de todo el panel y rompe `test_el_panel_tiene_scroll...`). La herramienta Marcador sigue creando la flecha recta. Tests:
   `tests/test_annotate_marker_arrow_route.py`.
+- **Formas del Marcador (2026-12-18)**: `Marker.shape` (`MarkerShape`: `RECT` el de siempre, `CIRCLE` circulo inscrito,
+  `SKETCH_OVAL` ovalo dibujado a mano con temblor determinista por id). Se eligen en el menu de los botones (renombrados "Marco con
+  flecha" y "Marco"); la forma guarda en JSON (`shape`, ausente o invalida = rectangulo) y el hit-test, las asas, el resplandor y la
+  flecha la respetan. Tests: `tests/test_annotate_marker_shapes.py`.
 - No hecho: asa de arrastre para el grosor o la punta en el lienzo; curva con dos asas (Bezier
   cubica) para formas en S.
 
@@ -963,9 +975,10 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
   `AnnotateTab._lens_images` (para Qt, convertida y cacheada). Qt y resvg pintan lo mismo (verificado exportando un PNG real).
 - **Primer emoji** (`first_emoji`): de lo que se escribe o pega toma el primero con sus modificadores (tono de piel, VS16, ZWJ, banderas,
   teclas); texto sin emoji da "" (no se crea un sello con una letra). Sin `(c)`, `(R)` ni `TM`.
-- **UI**: boton "Emoji" (`Tool.EMOJI`, sticky; el boton muestra el ultimo elegido) con la flecha que abre `ui/annotate/emoji_picker.py`: rejilla
+- **UI**: boton "Emoji" (`Tool.EMOJI`, sticky; el boton muestra el ultimo elegido) con la flecha que abre `ui/annotate/emoji_picker.py` en un `EmojiPickerDialog` (QDialog flotante, NO un QMenu: el menu se cerraba al abrirse el panel de Win + . y el emoji no se insertaba): rejilla
   de ~60 emojis utiles (`emoji.CURATED`: marcas, manos y caras, flechas, oficina, colores) y un cuadro para escribir o pegar otro (Win + .).
-  Elegir uno activa la herramienta; el clic coloca el sello. Panel (`_PAGE_EMOJI`): boton con el emoji (abre el mismo selector y cambia el
+  Elegir uno activa la herramienta; el clic coloca el sello. Al cuadro "Otro" tambien se le puede pegar un emoji y se aplica solo al
+  aparecer (sin esperar Enter); el cuadro de Win + . inserta el emoji ahi y se aplica igual. Panel (`_PAGE_EMOJI`): boton con el emoji (abre el mismo selector y cambia el
   del sello seleccionado), Tamano, Sombra suave e Intensidad. Tests: `tests/test_annotate_emoji.py`.
 - **Limites**: en otro sistema el emoji se ve distinto (depende de la fuente); en un equipo sin fuente de emoji no se ve (la exportacion
   avisa solo por el vacio). Giro, espejo y opacidad no existen (no se pidieron).
@@ -998,3 +1011,12 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
 - Tests: `tests/test_annotate_step_numbering.py`.
 - El panel de propiedades mide `PANEL_WIDTH` (370): con 290 el borde derecho salia cortado. Si una pagina nueva
   pide mas de 340 px hay que subirlo; se mide en la ventana real (las fuentes offscreen de las pruebas son otras).
+
+## Valores de fabrica de la portada (2026-12-09)
+
+- Titulo: contorno del texto encendido y opacidad de la banda al 70 % (`text_outline_enabled`, `band_opacity`).
+- Subtitulo: contorno del texto y degradado del borde encendidos, y `subtitle_y = 875` (X automatica segun la
+  posicion elegida; en un lienzo mas bajo la franja se acomoda dentro). Opacidad del fondo al 75 %.
+- `presets/default.json` se regenero con esos valores. Un preset guardado antes conserva los suyos; si le falta un dato,
+  toma el de fabrica. Las pruebas de dibujo parten del subtitulo liso de antes (`CoverConfig = partial(...)`) y las
+  de valores de fabrica usan `_CoverConfig()`.

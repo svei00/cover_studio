@@ -275,7 +275,7 @@ def test_el_panel_tiene_scroll_y_las_paginas_no_estiran_a_las_demas(tab):
     altura_lupa = p._pages.sizeHint().height()
     tab.controller.select(None)
     QApplication.processEvents()
-    assert p._pages.sizeHint().height() < altura_lupa     # la pagina del documento es mas corta
+    assert p._pages.widget(0).sizeHint().height() < altura_lupa     # la pagina del documento es mas corta
 
 
 def test_exportar_con_partes_distintas(tab, tmp_path):

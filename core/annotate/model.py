@@ -92,6 +92,12 @@ class LensShape(str, Enum):
     ROUNDED = "rounded"    # rectangular; las esquinas se ajustan con `corner`
 
 
+class MarkerShape(str, Enum):
+    RECT = "rect"                # rectangulo de esquinas redondeadas (el de siempre)
+    CIRCLE = "circle"            # circulo inscrito en el rectangulo, centrado
+    SKETCH_OVAL = "sketch-oval"  # ovalo con contorno a mano alzada (segun las proporciones del rectangulo)
+
+
 class IconKind(str, Enum):
     CHECK = "check"
     CROSS = "cross"
@@ -193,6 +199,7 @@ class Marker:
     arrow_elbow_z: bool = False
     arrow_elbow_split: float = 0.5
     arrow_curve_bend: float = DEFAULT_CURVE_BEND
+    shape: MarkerShape = MarkerShape.RECT          # forma del marco; RECT = el recuadro de siempre
 
     @property
     def custom_arrow(self) -> bool:
@@ -219,7 +226,7 @@ class Arrow:
     route: ConnectorRoute = ConnectorRoute.STRAIGHT   # ELBOW: un codo en angulo recto entre start y end
     elbow_vertical_first: bool = False                # en codo, sale en vertical (si no, en horizontal)
     elbow_z: bool = False                             # en codo: dos esquinas (Z) en vez de una (L); sale y llega en el mismo eje
-    elbow_split: float = 0.5                          # en Z: donde queda el tramo del medio, 0..1 del recorrido (0.5 = a la mitad)
+    elbow_split: float = 0.5                          # en Z: donde queda el tramo del medio (-1..2 del recorrido; 0.5 = a la mitad)
     body: ArrowBody = ArrowBody.UNIFORM               # TAPERED: cuerpo conico (la flecha "dinamica"); `width` es su grosor maximo
     head_size: float = 1.0                            # multiplicador del tamano de la punta
     curve_bend: float = DEFAULT_CURVE_BEND            # en ruta CURVE: desvio del arco (-1..1 del largo; el signo elige el lado)
@@ -238,7 +245,7 @@ class Bracket:
     end: tuple[float, float]
     kind: BracketKind = BracketKind.BRACE
     depth: float = 28.0
-    flip: bool = False
+    flip: bool = False                      # la herramienta crea las llaves nuevas con flip=True (pico al lado opuesto)
     color: str | None = None
     width: float = BRACKET_WIDTH
     glow: bool = True
@@ -249,6 +256,7 @@ class Bracket:
     label: str = ""                         # texto del pico; en una cota vacio = su medida
     label_preset: str = "nota"              # uno de TEXT_PRESETS: el estilo de la etiqueta
     label_size: float = BRACKET_LABEL_SIZE
+    label_opacity: float = 1.0              # opacidad de la etiqueta del pico (las llaves nuevas nacen al 80 %)
     tip_icon: IconKind = IconKind.CHECK
     tip_icon_size: float = DEFAULT_TIP_ICON_SIZE
 

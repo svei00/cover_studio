@@ -84,6 +84,12 @@ def test_el_tramo_del_medio_se_coloca_con_elbow_split():
     assert arrow_path(replace(Z, elbow_split=0.9))[1:3] == [(280.0, 100.0), (280.0, 220.0)]
 
 
+def test_fuera_de_0_y_1_la_z_invierte_la_direccion_de_su_escalon():
+    camino = arrow_path(replace(Z, elbow_split=-0.25))
+    assert camino == [(100.0, 100.0), (50.0, 100.0), (50.0, 220.0), (300.0, 220.0)]   # el tramo del medio paso del inicio
+    assert camino[1][0] < Z.start[0]
+
+
 @pytest.mark.parametrize("split", [0.0, 1.0])
 def test_en_los_extremos_la_z_degenera_en_una_ele_sin_puntos_repetidos(split):
     camino = arrow_path(replace(Z, elbow_split=split))
@@ -206,9 +212,9 @@ def test_arrastrar_el_asa_desplaza_el_tramo_del_medio_a_lo_largo_del_recorrido()
     assert edit.resize_item(vertical, edit.Handle.MID, (999.0, 190.0)).elbow_split == pytest.approx(0.75)
 
 
-def test_el_asa_no_sale_del_recorrido_y_se_pega_al_centro():
-    assert edit.resize_item(Z, edit.Handle.MID, (-50.0, 0.0)).elbow_split == 0.0
-    assert edit.resize_item(Z, edit.Handle.MID, (900.0, 0.0)).elbow_split == 1.0
+def test_el_asa_puede_pasar_del_inicio_o_del_final_y_se_pega_al_centro():
+    assert edit.resize_item(Z, edit.Handle.MID, (-50.0, 0.0)).elbow_split == pytest.approx(-0.75)   # pasa del inicio: invierte el escalon
+    assert edit.resize_item(Z, edit.Handle.MID, (900.0, 0.0)).elbow_split == 2.0
     assert edit.resize_item(replace(Z, elbow_split=0.2), edit.Handle.MID, (203.0, 0.0)).elbow_split == 0.5   # a menos de 3 %
 
 

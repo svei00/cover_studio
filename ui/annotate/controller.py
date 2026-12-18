@@ -32,12 +32,14 @@ from core.annotate.model import (
     ArrowBody,
     Bracket,
     BracketKind,
+    ConnectorRoute,
     ArrowSide,
     Highlight,
     HeadStyle,
     ImageOverlay,
     Magnifier,
     Marker,
+    MarkerShape,
     PenMode,
     Rect,
     Redaction,
@@ -52,7 +54,7 @@ from core.annotate.model import (
 )
 from core.annotate.palette import Palette
 from core.annotate.primitives import doc_scale, item_bounds, marker_arrow
-from core.annotate.style import DYNAMIC_ARROW_WIDTH, DYNAMIC_HEAD_SIZE, PEN_MARKER_WIDTH
+from core.annotate.style import DYNAMIC_ARROW_WIDTH, DYNAMIC_HEAD_SIZE, PEN_MARKER_WIDTH, RED, TEXT_DEFAULT_OPACITY
 
 Point = tuple[float, float]
 
@@ -263,6 +265,7 @@ class EditController(QObject):
     textEditRequested = Signal()
     iconDefaultsChanged = Signal()   # cambio el icono o el estilo con que se colocan los nuevos
     emojiDefaultsChanged = Signal()  # cambio el emoji con que se colocan los sellos nuevos
+    markerDefaultsChanged = Signal() # cambio la forma con que se colocan los marcos nuevos
     marqueeChanged = Signal()        # el rectangulo de seleccion (arrastrar sobre un hueco) aparecio, cambio o se quito
     cropDraftChanged = Signal()
 
@@ -287,6 +290,7 @@ class EditController(QObject):
         self.emoji_char = "✅"              # el emoji que coloca la herramienta Emoji (el ultimo que se eligio)
         self._press_arrows: dict[str, tuple[Point, Point]] = {}   # flechas de los marcadores al empezar el gesto
         self.bracket_kind = BracketKind.BRACE   # la forma con que se dibujan las llaves nuevas (la que se eligio por ultima vez)
+        self.marker_shape = MarkerShape.RECT   # la forma de los marcos nuevos (Marco y Marco con flecha la comparten)
         self.free_resize = False   # Mayus mientras se arrastra un asa: la imagen pegada se estira sin conservar la proporcion
         self._stroke_raw: list[Point] = []   # puntos crudos del mouse del trazo a mano alzada en curso
 
@@ -369,6 +373,12 @@ class EditController(QObject):
             self.emoji_char = char
             self.emojiDefaultsChanged.emit()
         return True
+
+    def set_marker_shape(self, shape: MarkerShape) -> None:
+        """Forma con que se colocan los marcos nuevos (rectangulo, circulo u ovalo a mano)."""
+        if shape is not self.marker_shape:
+            self.marker_shape = shape
+            self.markerDefaultsChanged.emit()
 
     def set_tool(self, tool: Tool) -> None:
         if tool is self.tool:
@@ -557,7 +567,8 @@ class EditController(QObject):
         elif self.tool is Tool.EMOJI:
             self._commit_new(Emoji(edit.new_id(self.doc.items), p, self.emoji_char))
         elif self.tool is Tool.TEXT:
-            item = text_label_from_preset(edit.new_id(self.doc.items), p, "Texto", "nota")
+            item = replace(text_label_from_preset(edit.new_id(self.doc.items), p, "Texto", "alerta2"),
+                           opacity=TEXT_DEFAULT_OPACITY)
             self._commit_new(item)
             self.textEditRequested.emit()
 
@@ -611,9 +622,12 @@ class EditController(QObject):
             # la flecha del Marcador nace DINAMICA (cuerpo conico, punta grande, sombra suave), como la herramienta Flecha
             item: Annotation = Marker(
                 item_id, Rect(p[0], p[1], 0.0, 0.0), arrow_body=ArrowBody.TAPERED, arrow_width=DYNAMIC_ARROW_WIDTH,
-                arrow_head_size=DYNAMIC_HEAD_SIZE, arrow_shadow=True)
+                arrow_head_size=DYNAMIC_HEAD_SIZE, arrow_shadow=True, shape=self.marker_shape)
         elif self.tool is Tool.MARKER_PLAIN:
-            item = Marker(item_id, Rect(p[0], p[1], 0.0, 0.0), arrow=ArrowSide.NONE)
+            # nace sin flecha, pero ya con la flecha DINAMICA preparada: si se le agrega despues en el panel, sale la nueva
+            item = Marker(
+                item_id, Rect(p[0], p[1], 0.0, 0.0), arrow=ArrowSide.NONE, arrow_body=ArrowBody.TAPERED,
+                arrow_width=DYNAMIC_ARROW_WIDTH, arrow_head_size=DYNAMIC_HEAD_SIZE, arrow_shadow=True, shape=self.marker_shape)
         elif self.tool is Tool.HIGHLIGHT:
             item = Highlight(item_id, Rect(p[0], p[1], 0.0, 0.0))
         elif self.tool is Tool.REDACT:
@@ -622,11 +636,15 @@ class EditController(QObject):
         elif self.tool is Tool.FOCUS:
             item = Spotlight(item_id, Rect(p[0], p[1], 0.0, 0.0))
         elif self.tool is Tool.LENS:
-            item = Magnifier(item_id, Rect(p[0], p[1], 0.0, 0.0), p)
+            # defaults de la lupa: conector rojo de marca, con codo, y resplandor en el lente y en el conector
+            item = Magnifier(item_id, Rect(p[0], p[1], 0.0, 0.0), p, connector_color=RED,
+                             connector_route=ConnectorRoute.ELBOW, glow=True, connector_glow=True)
         elif self.tool is Tool.LINE:
             item = Arrow(item_id, p, p, head_end=HeadStyle.NONE)   # una flecha sin puntas
         elif self.tool is Tool.BRACKET:
-            item = Bracket(item_id, p, p, kind=self.bracket_kind)
+            # la llave nueva nace con el pico al lado opuesto y el texto en el estilo Alerta al 80 %
+            item = Bracket(item_id, p, p, kind=self.bracket_kind, flip=True, label_preset="alerta2",
+                           label_opacity=TEXT_DEFAULT_OPACITY)
         elif self.tool is Tool.PEN:
             item = Stroke(item_id, (p,))
             self._stroke_raw = [p]

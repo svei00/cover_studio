@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QStyle,
+    QStyleOptionToolButton,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -34,7 +36,7 @@ from core.brand import brand_palette
 from core.annotate.emoji import emoji_images
 from core.annotate.errors import AnnotateError
 from core.annotate.io import load_doc, save_doc, sidecar_path
-from core.annotate.model import AnnotationDoc, IconKind, ImageOverlay, Magnifier, Redaction
+from core.annotate.model import AnnotationDoc, IconKind, ImageOverlay, Magnifier, MarkerShape, Redaction
 from core.annotate.naming import annotated_name
 from core.annotate.primitives import build_primitives
 from core.annotate.raster import (
@@ -54,11 +56,28 @@ from core.user_settings import UserSettingsError, load_last_copy_dir, save_last_
 from ui.annotate.blank_dialog import BlankCanvasDialog
 from ui.annotate.canvas import ZOOM_BUTTON_STEP, AnnotateCanvas
 from ui.annotate.controller import STICKY_TOOLS, EditController, Tool
-from ui.annotate.emoji_picker import EmojiPicker, emoji_font
+from ui.annotate.emoji_picker import EmojiPickerDialog, emoji_font
 from ui.annotate.icon_pixmap import ICON_LABELS, icon_for
-from ui.annotate.panel import PropertiesPanel
+from ui.annotate.panel import MARKER_SHAPE_LABELS, PropertiesPanel
 from ui.dialogs import OverwriteConfirmDialog
 from ui.flow_layout import FlowLayout, spacer
+
+
+class _EmojiToolButton(QToolButton):
+    """Boton Emoji del selector: el clic normal activa la herramienta y el clic en la flecha abre el selector en un dialogo."""
+
+    selectorRequested = Signal()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        if event.button() == Qt.LeftButton and self.menu() is not None:
+            option = QStyleOptionToolButton()
+            self.initStyleOption(option)
+            arrow = self.style().subControlRect(QStyle.CC_ToolButton, option, QStyle.SC_ToolButtonMenu, self)
+            if arrow.contains(event.position().toPoint()):
+                self.selectorRequested.emit()
+                event.accept()
+                return
+        super().mousePressEvent(event)
 
 
 def captures_dir() -> Path:
@@ -75,8 +94,8 @@ def pil_to_qimage(img: Image.Image) -> QImage:
 
 TOOL_BUTTONS = (
     (Tool.SELECT, "Seleccionar", "Selecciona, mueve y redimensiona anotaciones"),
-    (Tool.MARKER, "Marcador", "Recuadro con resplandor dorado y flecha: arrastra sobre la captura"),
-    (Tool.MARKER_PLAIN, "Recuadro", "Marcador sin flecha: el mismo recuadro con resplandor, sin la flecha"),
+    (Tool.MARKER, "Marco con flecha", "Marco con resplandor dorado y flecha: arrastra sobre la captura. La forma (rectangulo, circulo u ovalo a mano) se elige en su flecha o en el panel"),
+    (Tool.MARKER_PLAIN, "Marco", "Marco con resplandor, sin flecha: arrastra sobre la captura. La forma se elige en su flecha o en el panel; la flecha se puede agregar despues en el panel"),
     (Tool.HIGHLIGHT, "Resaltar", "Resaltador: pinta una zona (texto, celdas) con un color translucido; arrastra sobre ella"),
     (Tool.ARROW, "Flecha", "Flecha dinamica: arrastra del inicio a la punta. En el panel: cuerpo conico o parejo, curva (con asa), codo, punta, sombra"),
     (Tool.LINE, "Linea", "Linea recta (sirve de conector): arrastra del inicio al final; las puntas y el estilo se eligen en el panel"),
@@ -183,7 +202,7 @@ class AnnotateTab(QWidget):
         group = QButtonGroup(self)
         group.setExclusive(True)
         for tool, label, tip in TOOL_BUTTONS:
-            button = QToolButton()
+            button = _EmojiToolButton() if tool is Tool.EMOJI else QToolButton()
             button.setText(label)
             button.setToolTip(tip + (" (sigue activa tras dibujar; Esc para salir)" if tool in STICKY_TOOLS else ""))
             button.setCheckable(True)
@@ -210,6 +229,8 @@ class AnnotateTab(QWidget):
         self.paste_over_btn.setEnabled(False)
         self.paste_over_btn.clicked.connect(self.paste_overlay)
         tools.addWidget(self.paste_over_btn)
+        self._build_marker_shape_menus()
+        self.controller.markerDefaultsChanged.connect(self._refresh_marker_shape_actions)
         self._build_icon_buttons()
         self.controller.iconDefaultsChanged.connect(self._refresh_icon_button)
         self._build_emoji_button()
@@ -302,6 +323,35 @@ class AnnotateTab(QWidget):
     def _on_clean_changed(self, clean: bool) -> None:
         self.dirtyChanged.emit(not clean)
 
+    def _build_marker_shape_menus(self) -> None:
+        """Marco y Marco con flecha: la flecha del boton elige la forma (rectangulo, circulo u ovalo a mano) que se dibuja."""
+        self.marker_shape_actions: dict[Tool, dict[MarkerShape, QAction]] = {}
+        for tool in (Tool.MARKER, Tool.MARKER_PLAIN):
+            button = self.tool_buttons[tool]
+            button.setPopupMode(QToolButton.MenuButtonPopup)
+            menu = QMenu(button)
+            actions: dict[MarkerShape, QAction] = {}
+            for shape, label in MARKER_SHAPE_LABELS.items():
+                action = menu.addAction(label)
+                action.setCheckable(True)
+                action.triggered.connect(lambda _checked=False, t=tool, s=shape: self._choose_marker_shape(t, s))
+                actions[shape] = action
+            button.setMenu(menu)
+            self.marker_shape_actions[tool] = actions
+        self._refresh_marker_shape_actions()
+
+    def _choose_marker_shape(self, tool: Tool, shape: MarkerShape) -> None:
+        """Elegir una forma en el menu: esa es la que se dibuja y la herramienta queda activa."""
+        self.controller.set_marker_shape(shape)
+        self.controller.set_tool(tool)
+        self.tool_buttons[tool].setChecked(True)
+
+    def _refresh_marker_shape_actions(self) -> None:
+        shape = self.controller.marker_shape
+        for actions in self.marker_shape_actions.values():
+            for candidate, action in actions.items():
+                action.setChecked(candidate is shape)
+
     def _build_icon_buttons(self) -> None:
         """Check y Cruz con su miniatura; Icono con un menu para elegir cual de los otros se coloca."""
         for tool, kind in ((Tool.CHECK, IconKind.CHECK), (Tool.CROSS, IconKind.CROSS)):
@@ -335,22 +385,30 @@ class AnnotateTab(QWidget):
         self.tool_buttons[Tool.ICON].setChecked(True)
 
     def _build_emoji_button(self) -> None:
-        """Emoji: el boton coloca el ultimo que se eligio; su flecha abre el selector (rejilla y cuadro para escribir otro)."""
+        """Emoji: el boton coloca el ultimo que se eligio; su flecha abre el selector en un dialogo (rejilla y cuadro para
+        escribir otro, o Win + . para el panel del sistema)."""
         button = self.tool_buttons[Tool.EMOJI]
         button.setPopupMode(QToolButton.MenuButtonPopup)
         button.setFont(emoji_font(10))
-        menu = QMenu(button)
-        self.emoji_picker = EmojiPicker(menu)
-        action = QWidgetAction(menu)
-        action.setDefaultWidget(self.emoji_picker)
-        menu.addAction(action)
+        menu = QMenu(button)                        # solo da la flechita; el selector se abre en el dialogo
         button.setMenu(menu)
+        self.emoji_dialog = EmojiPickerDialog(self)
+        self.emoji_picker = self.emoji_dialog.picker
         self.emoji_picker.chosen.connect(self._choose_emoji)
+        button.selectorRequested.connect(self._open_emoji_dialog)
+        menu.aboutToShow.connect(self._open_emoji_from_menu)
         self._refresh_emoji_button()
+
+    def _open_emoji_dialog(self) -> None:
+        self.emoji_dialog.show_below(self.tool_buttons[Tool.EMOJI])
+
+    def _open_emoji_from_menu(self) -> None:
+        self.tool_buttons[Tool.EMOJI].menu().close()
+        self._open_emoji_dialog()
 
     def _choose_emoji(self, char: str) -> None:
         """Elegir uno en el selector: ese es el que se coloca y la herramienta queda activa."""
-        self.tool_buttons[Tool.EMOJI].menu().close()
+        self.emoji_dialog.close()
         if self.controller.set_emoji(char):
             self.controller.set_tool(Tool.EMOJI)
             self.tool_buttons[Tool.EMOJI].setChecked(True)

@@ -6,6 +6,8 @@ marker_primitives es el port de Doc.marker() de infographic_builder.py."""
 from __future__ import annotations
 
 import math
+import random
+import zlib
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
@@ -34,6 +36,7 @@ from core.annotate.model import (
     LineStyle,
     Magnifier,
     Marker,
+    MarkerShape,
     PenMode,
     Rect,
     StepBadge,
@@ -420,6 +423,44 @@ def _arrow_parts(
     return _line_parts(a, b, scale, glow, color, glow_color, glow_strength=glow_strength, glow_size=glow_size)
 
 
+def marker_box(m: Marker) -> Rect:
+    """Caja que ocupa la forma del marco: el circulo se inscribe en el rectangulo (centrado); el resto usa el rectangulo."""
+    if m.shape is MarkerShape.CIRCLE:
+        side = min(m.rect.w, m.rect.h)
+        cx, cy = m.rect.center
+        return Rect(cx - side / 2, cy - side / 2, side, side)
+    return m.rect
+
+
+def _sketch_phases(m: Marker) -> tuple[float, float, float, float]:
+    """Fases del ovalo a mano: dependen del id, asi cada marco tiembla distinto pero siempre igual entre repintados."""
+    rng = random.Random(zlib.crc32(m.id.encode("utf-8")))
+    return rng.uniform(0, math.tau), rng.uniform(0, math.tau), rng.uniform(0, math.tau), rng.uniform(0, math.tau)
+
+
+def sketch_oval_points(
+    center: Point, rx: float, ry: float, phases: tuple[float, float, float, float]
+) -> tuple[Point, ...]:
+    """Puntos de un ovalo dibujado a mano: mas de una vuelta (el trazo se cruza al cerrar) con el radio temblando un poco."""
+    cx, cy = center
+    if rx <= 0 or ry <= 0:
+        return ()
+    p1, p2, p3, a0 = phases
+    out: list[Point] = []
+    for i in range(style.SKETCH_OVAL_POINTS + 1):
+        t = i / style.SKETCH_OVAL_POINTS
+        a = a0 + t * style.SKETCH_OVAL_SWEEP
+        r = (
+            style.SKETCH_OVAL_CORE
+            + style.SKETCH_OVAL_WOBBLE * math.sin(2 * a + p1)
+            + style.SKETCH_OVAL_WOBBLE_3 * math.sin(3 * a + p2)
+            + style.SKETCH_OVAL_WOBBLE_5 * math.sin(5 * a + p3)
+        )
+        r *= 1.0 - style.SKETCH_OVAL_SHRINK * t
+        out.append((cx + rx * r * math.cos(a), cy + ry * r * math.sin(a)))
+    return tuple(out)
+
+
 def marker_arrow_length_factor(m: Marker) -> float:
     """Cuanto se alarga la flecha AUTOMATICA de un marcador cuando su punta y su grosor son grandes (una punta de 35 px en una flecha
     de 72 se comeria la mitad): raiz del tamano relativo de la punta, nunca menos de 1 (la de siempre)."""
@@ -454,7 +495,7 @@ def marker_arrow(m: Marker, doc: AnnotationDoc, scale: float) -> tuple[Point, Po
         return None
     if m.custom_arrow:
         return m.arrow_start, m.arrow_tip
-    return _marker_arrow_points(m.rect, side, scale, marker_arrow_length_factor(m))
+    return _marker_arrow_points(marker_box(m), side, scale, marker_arrow_length_factor(m))
 
 
 def marker_route_arrow(m: Marker, start: Point, tip: Point) -> Arrow:
@@ -530,23 +571,38 @@ def text_label_primitives(t: TextLabel, scale: float) -> list[Primitive]:
 def marker_primitives(
     m: Marker, scale: float, side: ArrowSide, palette: Palette = BRAND_PALETTE
 ) -> list[Primitive]:
-    """Resplandor + recuadro + flecha, como Doc.marker(). Cada color es el propio del
+    """Resplandor + marco (rectangulo, circulo u ovalo a mano) + flecha, como Doc.marker(). Cada color es el propio del
     marcador o, si no tiene, el de la paleta (por defecto, los de marca)."""
     stroke = m.stroke_color or palette.marker
     glow_color = m.glow_color or palette.glow
     arrow_color = m.arrow_color or palette.arrow
     rx = style.MARKER_RX * scale
+    box = marker_box(m)
+    sw = style.MARKER_STROKE * scale
+    phases = _sketch_phases(m) if m.shape is MarkerShape.SKETCH_OVAL else None
     out: list[Primitive] = []
     if m.glow:
         for off, op in style.glow_rings(m.glow_strength, m.glow_size):
             o = off * scale
-            out.append(PRect(m.rect.inflate(o), glow_color, style.glow_ring_width(m.glow_size) * scale, op, rx + o))
-    out.append(PRect(m.rect, stroke, style.MARKER_STROKE * scale, 1.0, rx))
+            ring_w = style.glow_ring_width(m.glow_size) * scale
+            if m.shape is MarkerShape.RECT:
+                out.append(PRect(m.rect.inflate(o), glow_color, ring_w, op, rx + o))
+            elif m.shape is MarkerShape.CIRCLE:
+                out.append(PCircle(box.center, box.w / 2 + o, None, glow_color, ring_w, opacity=op))
+            else:
+                pts = sketch_oval_points(box.center, box.w / 2 + o, box.h / 2 + o, phases)
+                out.append(PPolyline(pts, glow_color, ring_w, op))
+    if m.shape is MarkerShape.RECT:
+        out.append(PRect(m.rect, stroke, sw, 1.0, rx))
+    elif m.shape is MarkerShape.CIRCLE:
+        out.append(PCircle(box.center, box.w / 2, None, stroke, sw))
+    else:
+        out.append(PPolyline(sketch_oval_points(box.center, box.w / 2, box.h / 2, phases), stroke, sw))
     if side is not ArrowSide.NONE:
         if m.custom_arrow:
             start, tip = m.arrow_start, m.arrow_tip
         else:
-            start, tip = _marker_arrow_points(m.rect, side, scale, marker_arrow_length_factor(m))
+            start, tip = _marker_arrow_points(box, side, scale, marker_arrow_length_factor(m))
         out.extend(_line_parts(
             start, tip, scale, m.glow, arrow_color, glow_color, m.arrow_width, glow_strength=m.glow_strength,
             glow_size=m.glow_size, path=marker_arrow_path(m, start, tip), body=m.arrow_body, head_size=m.arrow_head_size,
@@ -830,7 +886,7 @@ def magnifier_primitives(m: Magnifier, scale: float, palette: Palette = BRAND_PA
 def item_bounds(item: Annotation, scale: float) -> Rect | None:
     """Caja aproximada de una anotacion, para evitar que las flechas se pisen."""
     if isinstance(item, Marker):
-        return item.rect.inflate(style.glow_rings(item.glow_strength, item.glow_size)[-1][0] * scale)
+        return marker_box(item).inflate(style.glow_rings(item.glow_strength, item.glow_size)[-1][0] * scale)
     if isinstance(item, Arrow):
         x0, x1 = sorted((item.start[0], item.end[0]))
         y0, y1 = sorted((item.start[1], item.end[1]))
@@ -861,7 +917,7 @@ def resolve_arrow_side(
     if marker.arrow is not ArrowSide.AUTO:
         return marker.arrow
     area = region or Rect(0.0, 0.0, float(image_size[0]), float(image_size[1]))
-    r = marker.rect
+    r = marker_box(marker)
     factor = marker_arrow_length_factor(marker)
     needed = (style.ARROW_GAP + style.ARROW_LENGTH * factor + style.ARROW_HEAD * factor) * scale
     free = {
@@ -900,7 +956,7 @@ def bracket_tip_item(b: Bracket, scale: float) -> TextLabel | Icon | None:
         if not text:
             return None
         preset = b.label_preset if b.label_preset in style.TEXT_PRESETS else "nota"
-        label = replace(text_label_from_preset("tip", (0.0, 0.0), text, preset), size=b.label_size)
+        label = replace(text_label_from_preset("tip", (0.0, 0.0), text, preset), size=b.label_size, opacity=b.label_opacity)
         box = label_box(label, scale)
         half = abs(no[0]) * box.w / 2 + abs(no[1]) * box.h / 2          # lo que la caja se asoma en la direccion del pico
         cx, cy = tip[0] + no[0] * (gap + half), tip[1] + no[1] * (gap + half)

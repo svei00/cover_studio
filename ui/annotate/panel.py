@@ -50,6 +50,7 @@ from core.annotate.model import (
     LineStyle,
     Magnifier,
     Marker,
+    MarkerShape,
     PenMode,
     Redaction,
     Spotlight,
@@ -114,6 +115,10 @@ from core.annotate.style import (
     DEFAULT_LENS_FRAME_WIDTH,
     HIGHLIGHT_MARKER_OPACITY,
     HIGHLIGHT_OVERLAY_OPACITY,
+    RED,
+    TEXT_DEFAULT_OPACITY,
+    MIN_ELBOW_SPLIT,
+    MAX_ELBOW_SPLIT,
     HIGHLIGHT_RADIUS,
     HIGHLIGHT_SWATCHES,
     PEN_MARKER_WIDTH,
@@ -142,7 +147,7 @@ from core.annotate.style import (
 )
 from core.annotate import bracket as bracket_geometry
 from ui.annotate.controller import DEFAULT_REDACTION_BLOCK, EditController, Tool
-from ui.annotate.emoji_picker import EmojiPicker, emoji_font
+from ui.annotate.emoji_picker import EmojiPickerDialog, emoji_font
 from core.annotate.align import Align, Distribute
 from ui.annotate.align_icons import align_icon, distribute_icon
 from ui.annotate.icon_pixmap import ICON_LABELS, icon_for
@@ -166,6 +171,11 @@ LINE_STYLE_LABELS = {
 CONNECTOR_ROUTE_LABELS = {ConnectorRoute.STRAIGHT: "Recto", ConnectorRoute.ELBOW: "Con codo"}
 ARROW_ROUTE_LABELS = {**CONNECTOR_ROUTE_LABELS, ConnectorRoute.CURVE: "Curvo"}   # la lupa no tiene curva
 BODY_LABELS = {ArrowBody.UNIFORM: "Parejo", ArrowBody.TAPERED: "Conico"}
+MARKER_SHAPE_LABELS = {
+    MarkerShape.RECT: "Rectangulo",
+    MarkerShape.CIRCLE: "Circulo",
+    MarkerShape.SKETCH_OVAL: "Ovalo a mano",
+}
 BRACKET_KIND_LABELS = {
     BracketKind.BRACE: "Llave { }", BracketKind.SQUARE: "Corchete [ ]", BracketKind.PAREN: "Parentesis ( )",
     BracketKind.DIMENSION: "Cota |<->|",
@@ -223,8 +233,8 @@ PRESET_LABELS = {
     "nota": "Nota",
     "nota2": "Nota 2",
     "exito": "Exito",
-    "alerta": "Alerta",
-    "alerta2": "Alerta 2",
+    "alerta2": "Alerta",      # es el estilo por defecto (el rojo #D32F2F)
+    "alerta": "Alerta 2",     # el otro (fondo de tarjeta con borde rojo #621132)
     "libre": "Libre (con contorno)",
 }
 
@@ -262,15 +272,17 @@ class _ColorRow(QWidget):
         parent: QWidget | None = None,
         reset_text: str = "Paleta",
         reset_tip: str = "Volver al color de la paleta del documento",
+        reset_value: str | None = None,
     ) -> None:
         super().__init__(parent)
         self._silent = False
+        self._reset_value = reset_value
         self._picker = ColorPickerButton("#000000")
         self._picker.colorChanged.connect(self._on_picked)
         self._reset = QToolButton()
         self._reset.setText(reset_text)
         self._reset.setToolTip(reset_tip)
-        self._reset.clicked.connect(lambda: self.changed.emit(None))
+        self._reset.clicked.connect(lambda: self.changed.emit(self._reset_value))
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._picker, stretch=1)
@@ -525,12 +537,13 @@ class PropertiesPanel(QWidget):
         for button, is_default in self._resets:
             button.setEnabled(not is_default())
 
-    def _color_row(self, form: QFormLayout, label: str, field: str) -> _ColorRow:
-        """Fila de color de una anotacion: el campo `field` (None = el de la paleta)."""
-        row = _ColorRow()
+    def _color_row(self, form: QFormLayout, label: str, field: str, reset_value: str | None = None,
+                   reset_text: str = "Paleta", reset_tip: str = "Volver al color de la paleta del documento") -> _ColorRow:
+        """Fila de color de una anotacion: el campo `field` (None = el de la paleta, o `reset_value` si se da)."""
+        row = _ColorRow(reset_text=reset_text, reset_tip=reset_tip, reset_value=reset_value)
         row.changed.connect(lambda value, f=field: self._apply_color(f, value))
         reset_label = _ResetLabel(label)
-        reset_label.doubleClicked.connect(lambda f=field: self._apply_color(f, None))
+        reset_label.doubleClicked.connect(lambda f=field, v=reset_value: self._apply_color(f, v))
         form.addRow(reset_label, row)
         return row
 
@@ -710,15 +723,17 @@ class PropertiesPanel(QWidget):
     def _build_marker_page(self) -> QWidget:
         page = QWidget()
         form = QFormLayout(page)
+        self._marker_box_shape = QComboBox()
+        for shape, label in MARKER_SHAPE_LABELS.items():
+            self._marker_box_shape.addItem(label, shape.value)
+        self._marker_box_shape.setToolTip("Forma del marco: rectangulo, circulo u ovalo dibujado a mano")
+        self._marker_box_shape.currentIndexChanged.connect(lambda _i: self._on_marker_box_shape_changed())
+        self._field_row(form, "Forma", self._marker_box_shape, "shape", MarkerShape.RECT)
         self._marker_arrow = QComboBox()
         for side, label in ARROW_LABELS.items():
             self._marker_arrow.addItem(label, side.value)
         # elegir un lado es pedir la flecha AUTOMATICA de ese lado: suelta la que se movio a mano
-        self._marker_arrow.currentIndexChanged.connect(
-            lambda _i: self._apply(
-                arrow=ArrowSide(self._marker_arrow.currentData()), arrow_start=None, arrow_tip=None
-            )
-        )
+        self._marker_arrow.currentIndexChanged.connect(lambda _i: self._on_marker_arrow_side_changed())
         self._marker_glow = QCheckBox("Resplandor")
         self._marker_glow.toggled.connect(lambda on: self._apply(glow=on))
         self._reset_row(
@@ -780,9 +795,9 @@ class PropertiesPanel(QWidget):
             lambda _i: self._apply(arrow_elbow_z=self._marker_shape.currentData() == "z"))
         self._marker_shape_row = self._field_row(form, "Forma del codo", self._marker_shape, "arrow_elbow_z", False)
         self._marker_split = QSpinBox()
-        self._marker_split.setRange(0, 100)
+        self._marker_split.setRange(round(MIN_ELBOW_SPLIT * 100), round(MAX_ELBOW_SPLIT * 100))
         self._marker_split.setSuffix(" %")
-        self._marker_split.setToolTip("Donde queda el tramo del medio de la Z, a lo largo del recorrido")
+        self._marker_split.setToolTip("Donde queda el tramo del medio de la Z; fuera de 0-100 % la Z invierte su direccion")
         self._marker_split.valueChanged.connect(lambda v: self._apply(arrow_elbow_split=v / 100))
         self._marker_split_row = self._field_row(form, "Tramo del medio", self._marker_split, "arrow_elbow_split", 0.5)
         self._marker_vertical_first = QCheckBox("Codo: salir en vertical")
@@ -861,9 +876,9 @@ class PropertiesPanel(QWidget):
         self._arrow_shape.currentIndexChanged.connect(lambda _i: self._apply(elbow_z=self._arrow_shape.currentData() == "z"))
         self._arrow_shape_row = self._field_row(form, "Forma del codo", self._arrow_shape, "elbow_z", False)
         self._arrow_split = QSpinBox()
-        self._arrow_split.setRange(0, 100)
+        self._arrow_split.setRange(round(MIN_ELBOW_SPLIT * 100), round(MAX_ELBOW_SPLIT * 100))
         self._arrow_split.setSuffix(" %")
-        self._arrow_split.setToolTip("Donde queda el tramo del medio de la Z, a lo largo del recorrido")
+        self._arrow_split.setToolTip("Donde queda el tramo del medio de la Z; fuera de 0-100 % la Z invierte su direccion")
         self._arrow_split.valueChanged.connect(lambda v: self._apply(elbow_split=v / 100))
         self._arrow_split_row = self._field_row(form, "Tramo del medio", self._arrow_split, "elbow_split", 0.5)
         self._arrow_vertical_first = QCheckBox("Codo: salir en vertical")
@@ -917,6 +932,37 @@ class PropertiesPanel(QWidget):
             if getattr(item, field) == self._arrow_factory_for(item.body, field):
                 changes[field] = self._arrow_factory_for(body, field)
         self._c.edit_selected(_merge=False, **changes)
+
+    def _on_marker_box_shape_changed(self) -> None:
+        """Cambiar la forma del marco tambien la deja como la de los marcos nuevos (Marco y Marco con flecha)."""
+        if self._syncing:
+            return
+        shape = MarkerShape(self._marker_box_shape.currentData())
+        self._c.set_marker_shape(shape)
+        self._apply(shape=shape)
+
+    def _on_marker_arrow_side_changed(self) -> None:
+        """Elegir un lado suelta la flecha movida a mano. Si el marco no tenia flecha y conservaba el estilo viejo
+        (parejo, fino, sin sombra), al estrenar flecha recibe la DINAMICA, como la herramienta Marcador."""
+        if self._syncing:
+            return
+        side = ArrowSide(self._marker_arrow.currentData())
+        changes: dict = {"arrow": side, "arrow_start": None, "arrow_tip": None}
+        item = self._c.edit_target()
+        if (
+            isinstance(item, Marker)
+            and side is not ArrowSide.NONE
+            and item.arrow is ArrowSide.NONE
+            and item.arrow_body is ArrowBody.UNIFORM
+            and item.arrow_width == MARKER_STROKE
+            and item.arrow_head_size == 1.0
+            and not item.arrow_shadow
+        ):
+            changes.update(
+                arrow_body=ArrowBody.TAPERED, arrow_width=DYNAMIC_ARROW_WIDTH,
+                arrow_head_size=DYNAMIC_HEAD_SIZE, arrow_shadow=True,
+            )
+        self._apply(**changes)
 
     def _marker_factory(self, field: str) -> float:
         """Valor de fabrica del grosor o la punta de la flecha de un marcador segun su cuerpo (como en `_arrow_factory`)."""
@@ -1121,18 +1167,13 @@ class PropertiesPanel(QWidget):
     def _build_emoji_page(self) -> QWidget:
         page = QWidget()
         form = QFormLayout(page)
-        self._emoji_button = QToolButton()   # muestra el emoji del sello; su menu es el selector (cambia el del sello seleccionado)
+        self._emoji_button = QToolButton()   # muestra el emoji del sello; abre el selector (cambia el del sello seleccionado)
         self._emoji_button.setFont(emoji_font(20))
-        self._emoji_button.setPopupMode(QToolButton.InstantPopup)
         self._emoji_button.setToolTip("Cambia el emoji de este sello")
-        menu = QMenu(self._emoji_button)
-        self._emoji_picker = EmojiPicker(menu)
-        action = QWidgetAction(menu)
-        action.setDefaultWidget(self._emoji_picker)
-        menu.addAction(action)
-        self._emoji_button.setMenu(menu)
+        self._emoji_dialog = EmojiPickerDialog(self)
+        self._emoji_picker = self._emoji_dialog.picker
         self._emoji_picker.chosen.connect(self._on_emoji_chosen)
-        self._emoji_menu = menu
+        self._emoji_button.clicked.connect(lambda: self._emoji_dialog.show_below(self._emoji_button))
         form.addRow("Emoji", self._emoji_button)
         self._emoji_size = QDoubleSpinBox()
         self._emoji_size.setRange(MIN_EMOJI_SIZE, MAX_EMOJI_SIZE)
@@ -1155,7 +1196,7 @@ class PropertiesPanel(QWidget):
         return page
 
     def _on_emoji_chosen(self, char: str) -> None:
-        self._emoji_menu.close()
+        self._emoji_dialog.close()
         if not self._syncing:
             self._c.edit_selected(_merge=False, char=char)
 
@@ -1214,7 +1255,7 @@ class PropertiesPanel(QWidget):
         form.addRow(self._text_edit)
         form.addRow("Estilo", self._text_preset)
         form.addRow(text_color_label, self._text_color)
-        self._field_row(form, "Opacidad", self._text_opacity, "opacity", 1.0)
+        self._field_row(form, "Opacidad", self._text_opacity, "opacity", TEXT_DEFAULT_OPACITY)
         self._field_row(form, "Tamano", self._text_size, "size", _TEXT_DEFAULT_SIZE)
         form.addRow(self._text_bold)
         self._field_row(form, "Alineacion", self._text_align, "align", TextAlign.LEFT)
@@ -1286,12 +1327,19 @@ class PropertiesPanel(QWidget):
         for key, label in PRESET_LABELS.items():
             self._br_preset.addItem(label, key)
         self._br_preset.currentIndexChanged.connect(lambda _i: self._apply(label_preset=self._br_preset.currentData()))
-        self._br_preset_row = self._field_row(form, "Estilo del texto", self._br_preset, "label_preset", "nota")
+        self._br_preset_row = self._field_row(form, "Estilo del texto", self._br_preset, "label_preset", "alerta2")
         self._br_label_size = QSpinBox()
         self._br_label_size.setRange(round(MIN_LABEL_SIZE), round(MAX_LABEL_SIZE))
         self._br_label_size.setSuffix(" px")
         self._br_label_size.valueChanged.connect(lambda v: self._apply(label_size=float(v)))
         self._br_label_size_row = self._field_row(form, "Tamano del texto", self._br_label_size, "label_size", BRACKET_LABEL_SIZE)
+        self._br_label_opacity = QSpinBox()
+        self._br_label_opacity.setRange(0, 100)
+        self._br_label_opacity.setSuffix(" %")
+        self._br_label_opacity.setToolTip("Opacidad de toda la etiqueta del pico (letra, fondo y borde)")
+        self._br_label_opacity.valueChanged.connect(lambda v: self._apply(label_opacity=v / 100))
+        self._br_label_opacity_row = self._field_row(
+            form, "Opacidad del texto", self._br_label_opacity, "label_opacity", TEXT_DEFAULT_OPACITY)
         self._br_icon = QComboBox()
         for kind, label in ICON_LABELS.items():
             self._br_icon.addItem(icon_for(kind), label, kind.value)
@@ -1464,7 +1512,9 @@ class PropertiesPanel(QWidget):
         self._field_row(form, "Estilo", self._lens_source_style, "source_style", LineStyle.DASHED)
 
         self._lens_connector_header = self._section(form, "Conector")
-        self._lens_connector_color = self._color_row(form, "Color", "connector_color")
+        self._lens_connector_color = self._color_row(
+            form, "Color", "connector_color", reset_value=RED, reset_text="Default",
+            reset_tip=f"Volver al color de conector por defecto ({RED})")
         self._lens_connector_width = self._part_width_spin("connector_width")
         self._lens_connector_width_row = self._field_row(form, "Grosor", self._lens_connector_width, "connector_width", None)
         self._lens_connector_style = self._line_style_combo("connector_style")
@@ -1475,7 +1525,7 @@ class PropertiesPanel(QWidget):
         self._lens_connector_route.currentIndexChanged.connect(
             lambda _i: self._apply(connector_route=ConnectorRoute(self._lens_connector_route.currentData())))
         self._lens_connector_route_row = self._field_row(
-            form, "Trazado", self._lens_connector_route, "connector_route", ConnectorRoute.STRAIGHT)
+            form, "Trazado", self._lens_connector_route, "connector_route", ConnectorRoute.ELBOW)
         self._lens_connector_reset = QPushButton("Recolocar conector")
         self._lens_connector_reset.setToolTip(
             "Devuelve el conector a su posicion automatica. Para moverlo, arrastra los circulos azules de sus extremos.")
@@ -1570,6 +1620,7 @@ class PropertiesPanel(QWidget):
             elif isinstance(item, Marker):
                 self._pages.setCurrentIndex(_PAGE_MARKER)
                 self._title.setText("Marcador")
+                self._set_combo(self._marker_box_shape, item.shape.value)
                 self._set_combo(self._marker_arrow, item.arrow.value)
                 self._marker_arrow_reset.setVisible(item.custom_arrow and not group)
                 self._marker_arrow_hint.setVisible(item.arrow is not ArrowSide.NONE)
@@ -1720,7 +1771,8 @@ class PropertiesPanel(QWidget):
                 self._lens_source_color.set_value(item.source_color or inherited, item.source_color is not None)
                 self._set_spin(self._lens_source_width, item.source_width or 0.0)
                 self._set_combo(self._lens_source_style, item.source_style.value)
-                self._lens_connector_color.set_value(item.connector_color or inherited, item.connector_color is not None)
+                self._lens_connector_color.set_value(
+                    item.connector_color or inherited, item.connector_color not in (None, RED))
                 self._set_spin(self._lens_connector_width, item.connector_width or 0.0)
                 self._set_combo(self._lens_connector_style, item.connector_style.value)
                 for row in (self._lens_connector_header, self._lens_connector_color,
@@ -1782,11 +1834,13 @@ class PropertiesPanel(QWidget):
                 self._set_combo(self._br_preset, item.label_preset)
                 if self._br_label_size.value() != round(item.label_size):
                     self._br_label_size.setValue(round(item.label_size))
+                if self._br_label_opacity.value() != round(item.label_opacity * 100):
+                    self._br_label_opacity.setValue(round(item.label_opacity * 100))
                 self._set_combo(self._br_icon, item.tip_icon.value)
                 if self._br_icon_size.value() != round(item.tip_icon_size):
                     self._br_icon_size.setValue(round(item.tip_icon_size))
                 is_text, is_icon = item.tip is TipContent.TEXT, item.tip is TipContent.ICON
-                for row in (self._br_label_row, self._br_preset_row, self._br_label_size_row):
+                for row in (self._br_label_row, self._br_preset_row, self._br_label_size_row, self._br_label_opacity_row):
                     self._br_form.setRowVisible(row, is_text)
                 for row in (self._br_icon_row, self._br_icon_size_row):
                     self._br_form.setRowVisible(row, is_icon)

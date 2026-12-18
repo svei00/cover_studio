@@ -232,7 +232,7 @@ def tab(qapp, tmp_path):
     t.show()
     QApplication.processEvents()
     t.load_capture(tmp_path / "cap.png")
-    t.doc.items.append(TextLabel("a1", (100.0, 100.0), "Hola mundo"))
+    t.doc.items.append(TextLabel("a1", (100.0, 100.0), "Hola mundo", opacity=style.TEXT_DEFAULT_OPACITY))
     t.controller.select("a1")
     QApplication.processEvents()
     return t
@@ -256,6 +256,8 @@ def test_el_combo_de_estilo_muestra_alerta_2_y_nota_2_junto_a_los_originales(tab
     combo = tab.panel._text_preset
     labels = [combo.itemText(i) for i in range(combo.count())]
     assert labels == ["Elegir preset...", "Nota", "Nota 2", "Exito", "Alerta", "Alerta 2", "Libre (con contorno)"]
+    # los nombres se intercambiaron: "Alerta" es el rojo (clave alerta2) y "Alerta 2" el de tarjeta (clave alerta)
+    assert combo.itemData(combo.findText("Alerta")) == "alerta2" and combo.itemData(combo.findText("Alerta 2")) == "alerta"
 
 
 def test_elegir_alerta_2_y_nota_2_desde_el_panel(tab):
@@ -292,14 +294,14 @@ def test_el_selector_de_color_de_la_letra_tiene_el_default_pedido_y_se_restablec
     assert _item(tab).color == "#F1EBDF"
 
 
-def test_el_control_de_opacidad_va_de_0_a_100_con_default_100(tab):
+def test_el_control_de_opacidad_va_de_0_a_100_con_default_80(tab):
     p = tab.panel
-    assert (p._text_opacity.minimum(), p._text_opacity.maximum(), p._text_opacity.value()) == (0, 100, 100)
+    assert (p._text_opacity.minimum(), p._text_opacity.maximum(), p._text_opacity.value()) == (0, 100, 80)
     assert not _reset_btn(p._text_opacity).isEnabled()
     p._text_opacity.setValue(50)
     assert _item(tab).opacity == 0.5 and _reset_btn(p._text_opacity).isEnabled()
     _reset_btn(p._text_opacity).click()
-    assert _item(tab).opacity == 1.0 and p._text_opacity.value() == 100
+    assert _item(tab).opacity == 0.8 and p._text_opacity.value() == 80
     p._text_opacity.setValue(0)
     assert _item(tab).opacity == 0.0
 
@@ -322,7 +324,7 @@ def test_poner_alerta_2_nota_2_y_un_texto_al_50_y_exportar(tab, tmp_path):
     assert _close(img.getpixel((round(cajas[2].x + 4), round(cajas[2].y + cajas[2].h / 2))), _blend(_hex(style.CARD_FILL), (255, 255, 255), 0.92 * 0.5))
 
 
-def test_el_texto_nuevo_sale_con_el_color_y_la_opacidad_de_siempre(tab):
+def test_el_texto_nuevo_sale_con_alerta_al_80_por_ciento(tab):
     tab.doc.items.clear()
     tab.tool_buttons[Tool.TEXT].click()
     from PySide6.QtCore import QEvent, Qt
@@ -332,7 +334,7 @@ def test_el_texto_nuevo_sale_con_el_color_y_la_opacidad_de_siempre(tab):
     for kind, buttons in ((QEvent.MouseButtonPress, Qt.LeftButton), (QEvent.MouseButtonRelease, Qt.NoButton)):
         QApplication.sendEvent(tab.canvas, QMouseEvent(kind, pos, pos, Qt.LeftButton, buttons, Qt.NoModifier))
     nuevo = tab.doc.items[0]
-    assert (nuevo.color, nuevo.opacity) == ("#F1EBDF", 1.0)
+    assert (nuevo.color, nuevo.opacity, nuevo.bg, nuevo.border) == ("#FFFFFF", 0.8, "#D32F2F", "#8E1B1B")
 
 
 def test_la_pagina_de_texto_no_se_estira_hasta_llenar_el_panel(tab):

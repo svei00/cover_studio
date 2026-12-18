@@ -470,7 +470,8 @@ def test_la_herramienta_llave_existe_se_repite_y_su_boton_tiene_texto(tab):
 def test_dibujar_crea_una_llave_con_profundidad_proporcional_y_un_solo_paso(tab):
     steps = tab.controller.stack.count()
     b = _draw(tab)
-    assert isinstance(b, Bracket) and b.kind is BracketKind.BRACE and not b.flip and b.tip is TipContent.NONE
+    assert isinstance(b, Bracket) and b.kind is BracketKind.BRACE and b.flip and b.tip is TipContent.NONE
+    assert (b.label_preset, b.label_opacity) == ("alerta2", style.TEXT_DEFAULT_OPACITY)
     assert b.start == pytest.approx((100.0, 100.0)) and b.end == pytest.approx((400.0, 100.0))
     assert b.depth == pytest.approx(bg.default_depth(b.start, b.end))
     assert tab.controller.stack.count() == steps + 1 and tab.controller.tool is Tool.BRACKET     # la herramienta sigue activa
@@ -509,7 +510,7 @@ def test_cambiar_la_forma_la_deja_como_la_de_las_nuevas_y_cambia_el_titulo(tab):
 def test_las_filas_del_pico_aparecen_segun_el_contenido(tab):
     _draw(tab)
     p = tab.panel
-    text_rows = (p._br_label_row, p._br_preset_row, p._br_label_size_row)
+    text_rows = (p._br_label_row, p._br_preset_row, p._br_label_size_row, p._br_label_opacity_row)
     icon_rows = (p._br_icon_row, p._br_icon_size_row)
     assert not any(p._br_form.isRowVisible(r) for r in text_rows + icon_rows)
     p._br_tip.setCurrentIndex(p._br_tip.findData("text"))
@@ -547,11 +548,13 @@ def test_el_estilo_el_tamano_y_el_icono_del_pico_se_editan_desde_el_panel(tab):
     p._br_label.setEditText("Total")
     p._br_preset.setCurrentIndex(p._br_preset.findData("exito"))
     p._br_label_size.setValue(30)
+    p._br_label_opacity.setValue(60)
     p._br_tip.setCurrentIndex(p._br_tip.findData("icon"))
     p._br_icon.setCurrentIndex(p._br_icon.findData("warning"))
     p._br_icon_size.setValue(24)
     b = tab.controller.selected_item()
-    assert (b.label_preset, b.label_size, b.tip_icon, b.tip_icon_size) == ("exito", 30.0, IconKind.WARNING, 24.0)
+    assert (b.label_preset, b.label_size, b.label_opacity, b.tip_icon, b.tip_icon_size) == (
+        "exito", 30.0, 0.6, IconKind.WARNING, 24.0)
 
 
 def test_profundidad_lado_grosor_y_resplandor_desde_el_panel(tab):
@@ -576,9 +579,10 @@ def test_arrastrar_el_asa_del_pico_en_el_lienzo_cambia_la_profundidad_y_se_desha
     tab.tool_buttons[Tool.SELECT].click()
     tab.controller.select(b.id)
     tip = bg.tip_point(b)
-    _drag(tab.canvas, tip, (tip[0], tip[1] + 40.0))
+    out = bg.outward(b)                         # alargar el pico en su propia direccion (no cruzarlo al otro lado)
+    _drag(tab.canvas, tip, (tip[0] + out[0] * 40.0, tip[1] + out[1] * 40.0))
     moved = tab.controller.selected_item()
-    assert moved.depth == pytest.approx(b.depth + 40.0, abs=1.5) and moved.start == b.start and moved.end == b.end
+    assert moved.depth == pytest.approx(b.depth + 40.0, abs=1.5) and moved.start == b.start and moved.end == b.end and moved.flip is b.flip
     tab.controller.undo()
     assert tab.controller.selected_item().depth == b.depth
 

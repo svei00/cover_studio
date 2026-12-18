@@ -24,6 +24,7 @@ from core.annotate.model import (
     ImageOverlay,
     Magnifier,
     Marker,
+    MarkerShape,
     Rect,
     Redaction,
     Spotlight,
@@ -34,7 +35,8 @@ from core.annotate.model import (
     TextLabel,
 )
 from core.annotate.primitives import (
-    arrow_path, bracket_tip_item, curve_apex, label_box, marker_arrow_path, marker_route_arrow, step_extent, stroke_curve,
+    arrow_path, bracket_tip_item, curve_apex, label_box, marker_arrow_path, marker_box, marker_route_arrow, step_extent,
+    stroke_curve,
 )
 
 Point = tuple[float, float]
@@ -130,6 +132,15 @@ def _contains(rect: Rect, p: Point) -> bool:
     return rect.x <= p[0] <= rect.right and rect.y <= p[1] <= rect.bottom
 
 
+def _ellipse_contains(rect: Rect, p: Point, margin: float = 0.0) -> bool:
+    """Si el punto cae dentro del ovalo inscrito en `rect` (crecido o encogido `margin` px)."""
+    cx, cy = rect.center
+    rx, ry = rect.w / 2 + margin, rect.h / 2 + margin
+    if rx <= 0 or ry <= 0:
+        return False
+    return ((p[0] - cx) / rx) ** 2 + ((p[1] - cy) / ry) ** 2 <= 1.0
+
+
 # --------------------------------------------------------------------------
 # Hit-testing
 # --------------------------------------------------------------------------
@@ -146,14 +157,19 @@ def hit_item(
     item: Annotation, p: Point, tol: float, scale: float, arrows: Arrows | None = None
 ) -> bool:
     if isinstance(item, Marker):
-        outer = item.rect.inflate(tol)
-        inner = item.rect.inflate(-tol)
         arrow = (arrows or {}).get(item.id)
         if arrow is not None and _distance_to_path(p, marker_arrow_path(item, *arrow)) <= tol:
             return True   # la flecha del marcador tambien cuenta
-        if item.rect.w <= 2 * tol or item.rect.h <= 2 * tol:
-            return _contains(outer, p)
-        return _contains(outer, p) and not _contains(inner, p)
+        box = marker_box(item)
+        if item.shape is MarkerShape.RECT:
+            outer = box.inflate(tol)
+            inner = box.inflate(-tol)
+            if box.w <= 2 * tol or box.h <= 2 * tol:
+                return _contains(outer, p)
+            return _contains(outer, p) and not _contains(inner, p)
+        if box.w <= 2 * tol or box.h <= 2 * tol:
+            return _ellipse_contains(box, p, tol)
+        return _ellipse_contains(box, p, tol) and not _ellipse_contains(box, p, -tol)
     if isinstance(item, Redaction):
         return _contains(item.rect.inflate(tol), p)
     if isinstance(item, Spotlight):
@@ -227,7 +243,13 @@ def hit_test(
         if isinstance(item, ImageOverlay) and hit_item(item, p, tol, scale, arrows):
             return item.id
     for item in reversed(items):
-        if isinstance(item, (Marker, Spotlight)) and _contains(item.rect.inflate(tol), p):
+        if isinstance(item, Marker):
+            box = marker_box(item)
+            inside = (_contains(box.inflate(tol), p) if item.shape is MarkerShape.RECT
+                      else _ellipse_contains(box, p, tol))
+            if inside:
+                return item.id
+        elif isinstance(item, Spotlight) and _contains(item.rect.inflate(tol), p):
             return item.id
     return None
 
@@ -366,7 +388,19 @@ def hit_marker_part(m: Marker, p: Point, tol: float, arrows: Arrows | None = Non
     if arrow is None:
         return None
     d_arrow = _distance_to_path(p, marker_arrow_path(m, *arrow))
-    return "arrow" if d_arrow <= tol and d_arrow < _distance_to_border(m.rect, p) else None
+    return "arrow" if d_arrow <= tol and d_arrow < _distance_to_marker_border(m, p) else None
+
+
+def _distance_to_marker_border(m: Marker, p: Point) -> float:
+    """Distancia del punto al contorno de la forma del marco (rectangulo, circulo u ovalo a mano, aproximado por su ovalo)."""
+    box = marker_box(m)
+    if m.shape is MarkerShape.RECT:
+        return _distance_to_border(box, p)
+    cx, cy = box.center
+    rx, ry = box.w / 2, box.h / 2
+    if rx <= 0 or ry <= 0:
+        return math.hypot(p[0] - cx, p[1] - cy)
+    return abs(math.hypot((p[0] - cx) / rx, (p[1] - cy) / ry) - 1.0) * min(rx, ry)
 
 
 def _distance_to_border(rect: Rect, p: Point) -> float:
@@ -433,7 +467,8 @@ def _drag_route_handle(a: Arrow, p: Point) -> Arrow:
     if z_middle_handle(a) is not None:
         (x1, y1), (x2, y2) = a.start, a.end
         split = (p[1] - y1) / (y2 - y1) if a.elbow_vertical_first else (p[0] - x1) / (x2 - x1)
-        split = min(1.0, max(0.0, split))
+        # fuera de 0..1 el tramo del medio pasa de largo el inicio/final y el escalon de la Z invierte su direccion
+        split = min(style.MAX_ELBOW_SPLIT, max(style.MIN_ELBOW_SPLIT, split))
         return replace(a, elbow_split=0.5 if abs(split - 0.5) < MID_SNAP else split)
     if curve_middle_handle(a) is not None:
         # el punto arrastrado es la mitad del arco: su desvio perpendicular es la mitad del de la curva

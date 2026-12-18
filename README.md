@@ -44,12 +44,14 @@ Anota capturas de pantalla con la identidad visual de Excel Solutions.
 
 1. Abre una captura (**Abrir...**, arrastrándola a la ventana, o pegándola con `CTRL + V`;
    las pegadas se guardan en la carpeta Imágenes, subcarpeta Cover Studio).
-2. Elige una herramienta y dibuja sobre la captura: **Marcador** (recuadro con
+2. Elige una herramienta y dibuja sobre la captura: **Marco con flecha** (marco con
    resplandor dorado y flecha), **Flecha**, **Paso** (círculo numerado: 1, 1º, A, a, I o i, en «Formato»), **Texto**
    (etiqueta con estilos Nota, Nota 2 post-it, Exito, Alerta, Alerta 2 roja y Libre; con color de letra
    y opacidad), **Pixelar** (para anonimizar RFC, nombres, UUID)
    y **Lupa** (amplía una zona en un lente aparte: circular, ovalada, o rectangular con
-   esquinas ajustables). Hay **Marcador** (con flecha) y **Recuadro** (sin flecha).
+   esquinas ajustables). Hay **Marco con flecha** y **Marco** (sin flecha); en la flecha de
+   su botón o en «Forma» del panel se elige rectángulo, círculo u óvalo dibujado a mano.
+   La flecha que se agrega a un Marco sin flecha usa el diseño dinámico.
 3. **Seleccionar** mueve y redimensiona; `Suprimir` borra; `CTRL + Z` / `CTRL + Y`
    deshacen y rehacen. El panel de la derecha edita las propiedades de lo seleccionado
    y, sin selección, el margen extra y la escala de trazo del documento.

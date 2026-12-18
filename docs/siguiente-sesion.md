@@ -4,6 +4,30 @@ Leelo completo antes de tocar codigo. Lo escribio la sesion anterior para que es
 sin repetir descubrimientos ni preguntar lo que ya se decidio. (Reescrito el 2026-10-18: el traspaso
 anterior estaba desactualizado; todo su backlog esta HECHO.)
 
+## 0. Nota de cambios aprobados por el usuario (2026-12-18)
+
+El usuario reviso y **aprueba** los cambios de esta etapa; el documento de arquitectura (`docs/arquitectura-anotar.md`) se mantiene
+sincronizado con ellas:
+
+- **Home / Ctrl+Home** en Titulo y Subtitulo de Portada: `HomeToStartFilter` (`ui/widgets.py`, conectado en `ui/main_window.py`);
+  test `tests/test_portada_home_key.py` (commit `4dd596c`).
+- **Marcador**: formas rectangulo, circulo y ovalo a mano (`MarkerShape`, helpers en `primitives.py`, hit-test de elipse en `edit.py`,
+  JSON y panel); botones renombrados "Marco con flecha" y "Marco"; la flecha del marcador es la dinamica. Tests:
+  `tests/test_annotate_marker_shapes.py` y `tests/test_annotate_interaction.py`.
+- **Lupa nueva**: conector `#621132` (`RED`), trazado Con codo (`ConnectorRoute.ELBOW`), resplandor del lente y del conector encendidos;
+  "Conector > Color" restablece a `#621132` y "Trazado" a Con codo. Los valores del modelo/JSON viejo siguen igual (compatibilidad).
+- **Flecha Z**: el asa azul del medio (`Handle.MID`) se arrastra a lo largo del recorrido y ahora tambien puede pasar del inicio o del
+  final (`elbow_split` en -1..2): la Z invierte la direccion de su escalon en vez de degenerar en L; el spin "Tramo del medio" va de
+  -100 a 200 % (Flecha y Marcador). Tests: `tests/test_annotate_arrow_elbow.py`.
+- **Emoji**: el selector vive en un `EmojiPickerDialog` flotante no modal (ya no en un QMenu, que se cerraba con Win + .); el cuadro
+  inserta/aplica el emoji en cuanto aparece, sin Enter. Tests: `tests/test_annotate_emoji.py`.
+- **Llave**: las llaves nuevas nacen con el pico al lado opuesto (`flip=True`, tambien el "Invertir lado" del panel), texto del pico
+  con estilo "Alerta" (`alerta2`) y opacidad 80 % editable en el panel ("Opacidad del texto"). JSON guarda `label_opacity`; un
+  proyecto viejo sin la clave abre al 100 % y con su `flip`/estilo guardados.
+- **Texto**: el estilo por defecto es "Alerta" (`alerta2`, fondo `#D32F2F`); los nombres del combo se intercambiaron ("Alerta" =
+  `alerta2`, "Alerta 2" = `alerta`); opacidad por defecto 80 % (restablecer vuelve a 80 %). Los proyectos viejos conservan su
+  opacidad guardada; sin la clave abren al 100 %.
+
 ## 1. Que hay (estado al cerrar la sesion anterior)
 
 Cover Studio: app de escritorio PySide6 en `D:\repos\cover_studio` (Windows, Python 3.14, venv en

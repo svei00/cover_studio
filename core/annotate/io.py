@@ -61,6 +61,8 @@ from core.annotate.style import (
     MIN_ICON_SIZE,
     MIN_GLOW_SIZE,
     MIN_GLOW_STRENGTH,
+    MIN_ELBOW_SPLIT,
+    MAX_ELBOW_SPLIT,
     MIN_LENS_FRAME_WIDTH,
     MIN_LENS_PART_WIDTH,
     MIN_LINE_WIDTH,
@@ -92,6 +94,7 @@ from core.annotate.model import (
     LineStyle,
     Magnifier,
     Marker,
+    MarkerShape,
     PenMode,
     Rect,
     ImageOverlay,
@@ -253,7 +256,8 @@ def item_to_dict(item: Annotation) -> dict:
                 "arrow_head_size": item.arrow_head_size, "arrow_shadow": item.arrow_shadow,
                 "arrow_shadow_strength": item.arrow_shadow_strength, "arrow_route": item.arrow_route.value,
                 "arrow_elbow_vertical_first": item.arrow_elbow_vertical_first, "arrow_elbow_z": item.arrow_elbow_z,
-                "arrow_elbow_split": item.arrow_elbow_split, "arrow_curve_bend": item.arrow_curve_bend}
+                "arrow_elbow_split": item.arrow_elbow_split, "arrow_curve_bend": item.arrow_curve_bend,
+                "shape": item.shape.value}
     if isinstance(item, Arrow):
         return {"type": "arrow", "id": item.id, "start": list(item.start),
                 "end": list(item.end), "glow": item.glow, "color": item.color,
@@ -269,6 +273,7 @@ def item_to_dict(item: Annotation) -> dict:
                 "depth": item.depth, "flip": item.flip, "color": item.color, "width": item.width, "glow": item.glow,
                 "glow_color": item.glow_color, "glow_strength": item.glow_strength, "glow_size": item.glow_size,
                 "tip": item.tip.value, "label": item.label, "label_preset": item.label_preset, "label_size": item.label_size,
+                "label_opacity": item.label_opacity,
                 "tip_icon": item.tip_icon.value, "tip_icon_size": item.tip_icon_size}
     if isinstance(item, StepBadge):
         return {"type": "step", "id": item.id, "center": list(item.center), "number": item.number,
@@ -341,8 +346,9 @@ def item_from_dict(data: dict) -> Annotation:
                 _enum_or_default(ConnectorRoute, data.get("arrow_route"), ConnectorRoute.STRAIGHT),
                 data.get("arrow_elbow_vertical_first") is True,
                 data.get("arrow_elbow_z") is True,
-                _number_or_default(data.get("arrow_elbow_split"), 0.0, 1.0, 0.5),
+                _number_or_default(data.get("arrow_elbow_split"), MIN_ELBOW_SPLIT, MAX_ELBOW_SPLIT, 0.5),
                 _number_or_default(data.get("arrow_curve_bend"), -MAX_CURVE_BEND, MAX_CURVE_BEND, DEFAULT_CURVE_BEND),
+                shape=_enum_or_default(MarkerShape, data.get("shape"), MarkerShape.RECT),
             )
         if kind == "arrow":
             return Arrow(
@@ -356,7 +362,7 @@ def item_from_dict(data: dict) -> Annotation:
                 _enum_or_default(ConnectorRoute, data.get("route"), ConnectorRoute.STRAIGHT),
                 data.get("elbow_vertical_first") is True,
                 data.get("elbow_z") is True,
-                _number_or_default(data.get("elbow_split"), 0.0, 1.0, 0.5),
+                _number_or_default(data.get("elbow_split"), MIN_ELBOW_SPLIT, MAX_ELBOW_SPLIT, 0.5),
                 _enum_or_default(ArrowBody, data.get("body"), ArrowBody.UNIFORM),
                 _number_or_default(data.get("head_size"), MIN_HEAD_SIZE, MAX_HEAD_SIZE, 1.0),
                 _number_or_default(data.get("curve_bend"), -MAX_CURVE_BEND, MAX_CURVE_BEND, DEFAULT_CURVE_BEND),
@@ -380,6 +386,7 @@ def item_from_dict(data: dict) -> Annotation:
                 label if isinstance(label, str) and len(label) <= MAX_LABEL_LENGTH else "",
                 preset if isinstance(preset, str) and preset in TEXT_PRESETS else "nota",
                 _number_or_default(data.get("label_size"), MIN_LABEL_SIZE, MAX_LABEL_SIZE, BRACKET_LABEL_SIZE),
+                _number_or_default(data.get("label_opacity"), 0.0, 1.0, 1.0),
                 _enum_or_default(IconKind, data.get("tip_icon"), IconKind.CHECK),
                 _number_or_default(data.get("tip_icon_size"), MIN_TIP_ICON_SIZE, MAX_TIP_ICON_SIZE, DEFAULT_TIP_ICON_SIZE),
             )
