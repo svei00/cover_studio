@@ -919,7 +919,8 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
   recto hasta que se mueve la punta (lo dice el tooltip del Trazado; el texto de ayuda de la pagina no se alarga porque un texto largo ahi agranda el piso de alto de todo el panel y rompe `test_el_panel_tiene_scroll...`). La herramienta Marcador sigue creando la flecha recta. Tests:
   `tests/test_annotate_marker_arrow_route.py`.
 - **Formas del Marcador (2026-12-18)**: `Marker.shape` (`MarkerShape`: `RECT` el de siempre, `CIRCLE` circulo inscrito,
-  `SKETCH_OVAL` ovalo dibujado a mano con temblor determinista por id). Se eligen en el menu de los botones (renombrados "Marco con
+  `SKETCH_OVAL` ovalo dibujado a mano con temblor determinista por id; el cierre se solapa en un tramo largo y la pasada final va
+  por dentro, sin cruzarse). Se eligen en el menu de los botones (renombrados "Marco con
   flecha" y "Marco"); la forma guarda en JSON (`shape`, ausente o invalida = rectangulo) y el hit-test, las asas, el resplandor y la
   flecha la respetan. Tests: `tests/test_annotate_marker_shapes.py`.
 - No hecho: asa de arrastre para el grosor o la punta en el lienzo; curva con dos asas (Bezier
@@ -979,7 +980,12 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
   de ~60 emojis utiles (`emoji.CURATED`: marcas, manos y caras, flechas, oficina, colores) y un cuadro para escribir o pegar otro (Win + .).
   Elegir uno activa la herramienta; el clic coloca el sello. Al cuadro "Otro" tambien se le puede pegar un emoji y se aplica solo al
   aparecer (sin esperar Enter); el cuadro de Win + . inserta el emoji ahi y se aplica igual. Panel (`_PAGE_EMOJI`): boton con el emoji (abre el mismo selector y cambia el
-  del sello seleccionado), Tamano, Sombra suave e Intensidad. Tests: `tests/test_annotate_emoji.py`.
+  del sello seleccionado), Tamano, Invertir (espejo horizontal), Sombra suave e Intensidad. Tests: `tests/test_annotate_emoji.py`.
+- **Invertir emoji (espejo horizontal, 2026-12-18)**: `Emoji.flip` (False por defecto; JSON `flip`, ausente = False). La imagen y su
+  sombra se dibujan en espejo (`emoji.emoji_images` usa una copia `FLIP_LEFT_RIGHT` cacheada; sirve igual para Qt y para el SVG). En el
+  lienzo, el emoji seleccionado tiene un asa redonda azul `Handle.FLIP` a su lado (`edit.item_handles` la coloca del lado hacia donde mira:
+  izquierda con `flip=False`, derecha con `flip=True`); al arrastrarla y cruzar el centro (`edit.resize_item`) el emoji se invierte, como el
+  pico de la Llave. Tambien esta la casilla "Invertir (espejo horizontal)" en el panel.
 - **Limites**: en otro sistema el emoji se ve distinto (depende de la fuente); en un equipo sin fuente de emoji no se ve (la exportacion
   avisa solo por el vacio). Giro, espejo y opacidad no existen (no se pidieron).
 

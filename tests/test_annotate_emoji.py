@@ -56,12 +56,15 @@ def test_el_selector_ofrece_emojis_utiles_sin_repetir():
 
 def test_valores_por_defecto():
     e = Emoji("e", (0.0, 0.0))
-    assert (e.char, e.size, e.shadow, e.shadow_strength) == ("✅", style.EMOJI_SIZE, True, 1.0)
+    assert (e.char, e.size, e.shadow, e.shadow_strength, e.flip) == ("✅", style.EMOJI_SIZE, True, 1.0, False)
 
 
 def test_se_guarda_y_se_recupera():
-    sello = replace(E, size=40.0, shadow=False, shadow_strength=1.5, char="👨‍💻")
+    sello = replace(E, size=40.0, shadow=False, shadow_strength=1.5, char="👨‍💻", flip=True)
     assert item_from_dict(item_to_dict(sello)) == sello
+    data = item_to_dict(E)
+    del data["flip"]
+    assert item_from_dict(data).flip is False                                  # un proyecto viejo abre sin espejo
 
 
 def test_datos_invalidos_caen_a_los_de_fabrica():
@@ -90,6 +93,21 @@ def test_el_sello_dibuja_sombra_y_despues_la_imagen():
 
 def test_sin_sombra_solo_la_imagen():
     assert [p.key for p in emoji_primitives(replace(E, shadow=False), 1.0)] == ["emoji-e1"]
+
+
+def test_flip_da_la_imagen_y_la_sombra_en_espejo_horizontal():
+    asimetrica = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    asimetrica.paste((255, 0, 0, 255), (0, 0, 6, 16))          # solo la mitad izquierda
+    emoji.set_renderer(lambda c, p: asimetrica)
+    normal = emoji.emoji_images([E])
+    espejo = emoji.emoji_images([replace(E, flip=True)])
+    base, girada = normal[emoji.image_key(E)], espejo[emoji.image_key(E)]
+    assert base.tobytes() != girada.tobytes()
+    assert girada.tobytes() == base.transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes()
+    sombra, sombra_espejo = normal[emoji.shadow_key(E)], espejo[emoji.shadow_key(E)]
+    assert sombra_espejo.tobytes() == sombra.transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes()
+    assert emoji.emoji_images([replace(E, flip=True)])[emoji.image_key(E)] is girada      # cacheada (no se repinta distinto)
+    assert emoji.emoji_images([E])[emoji.image_key(E)] is base
 
 
 def test_la_sombra_es_la_silueta_del_emoji_desenfocada():
@@ -135,6 +153,19 @@ def test_se_mueve_y_su_seleccion_es_su_cuadro():
     assert edit.move_item(E, 10.0, -5.0).center == (210.0, 145.0)
     r = edit.selection_rect(E, 1.0)
     assert (r.x, r.y, r.w, r.h) == (200.0 - style.EMOJI_SIZE, 150.0 - style.EMOJI_SIZE, 2 * style.EMOJI_SIZE, 2 * style.EMOJI_SIZE)
+
+
+def test_el_asa_de_invertir_cambia_de_lado_y_voltea_el_emoji():
+    lejos = style.EMOJI_SIZE + edit.FLIP_HANDLE_GAP
+    assert edit.item_handles(E) == {edit.Handle.FLIP: (200.0 - lejos, 150.0)}
+    assert edit.item_handles(replace(E, flip=True)) == {edit.Handle.FLIP: (200.0 + lejos, 150.0)}
+    assert edit.hit_handle(E, (200.0 - lejos, 150.0), 6.0) is edit.Handle.FLIP
+    assert edit.resize_item(E, edit.Handle.FLIP, (190.0, 150.0)).flip is False      # aun del lado izquierdo: no cambia
+    assert edit.resize_item(E, edit.Handle.FLIP, (210.0, 150.0)).flip is True       # cruza el centro: espejo
+    assert edit.resize_item(replace(E, flip=True), edit.Handle.FLIP, (190.0, 150.0)).flip is False
+    # el asa sigue la escala del documento
+    assert edit.item_handles(E, scale=2.0)[edit.Handle.FLIP] == (200.0 - 2 * lejos, 150.0)
+    assert edit.hit_handle(E, (200.0 - 2 * lejos, 150.0), 6.0, scale=2.0) is edit.Handle.FLIP
 
 
 # --- rasterizado --------------------------------------------------------------------------------------------------
@@ -292,6 +323,31 @@ def test_el_selector_emite_la_rejilla_y_lo_escrito(qapp):
     picker.custom.setText("sin emoji")
     picker.custom.returnPressed.emit()
     assert vistos == ["✅", "🐍"]                                  # lo que no trae emoji no elige nada
+
+
+def test_el_panel_invierte_el_emoji_y_el_asa_del_lienzo_tambien(tab):
+    tab.controller.set_emoji("👀")
+    tab.controller.set_tool(Tool.EMOJI)
+    _click(tab.canvas, (300.0, 200.0))
+    tab.tool_buttons[Tool.SELECT].click()
+    sello = tab.controller.selected_item()
+    p = tab.panel
+    assert not sello.flip and not p._emoji_flip.isChecked()
+    p._emoji_flip.setChecked(True)
+    assert tab.controller.selected_item().flip is True
+    tab.controller.undo()
+    assert tab.controller.selected_item().flip is False and not p._emoji_flip.isChecked()
+    sello = tab.controller.selected_item()
+    handle = edit.item_handles(sello, scale=tab.controller.scale())[edit.Handle.FLIP]
+    _drag = ((QEvent.MouseButtonPress, handle, Qt.LeftButton, Qt.LeftButton),
+             (QEvent.MouseMove, (sello.center[0] + 10.0, sello.center[1]), Qt.LeftButton, Qt.NoButton),
+             (QEvent.MouseButtonRelease, (sello.center[0] + 10.0, sello.center[1]), Qt.NoButton, Qt.LeftButton))
+    for kind, pt, buttons, button in _drag:
+        pos = tab.canvas.image_to_view(pt)
+        QApplication.sendEvent(tab.canvas, QMouseEvent(kind, pos, pos, button, buttons, Qt.NoModifier))
+    assert tab.controller.selected_item().flip is True and p._emoji_flip.isChecked()
+    tab.controller.undo()
+    assert tab.controller.selected_item().flip is False
 
 
 def test_el_panel_edita_emoji_tamano_y_sombra(tab):

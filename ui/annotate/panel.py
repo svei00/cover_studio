@@ -1183,6 +1183,10 @@ class PropertiesPanel(QWidget):
         self._emoji_size.setToolTip("Radio del sello (la mitad de su ancho)")
         self._emoji_size.valueChanged.connect(lambda v: self._apply(size=float(v)))
         self._field_row(form, "Tamano", self._emoji_size, "size", EMOJI_SIZE)
+        self._emoji_flip = QCheckBox("Invertir (espejo horizontal)")
+        self._emoji_flip.setToolTip("Voltea el emoji a la izquierda/derecha (tambien arrastrando el circulo azul de su lado al otro lado)")
+        self._emoji_flip.toggled.connect(lambda on: self._apply(flip=on))
+        form.addRow(self._emoji_flip)
         self._emoji_shadow = QCheckBox("Sombra suave")
         self._emoji_shadow.toggled.connect(lambda on: self._apply(shadow=on))
         form.addRow(self._emoji_shadow)
@@ -1735,6 +1739,7 @@ class PropertiesPanel(QWidget):
                 self._title.setText("Emoji")
                 self._emoji_button.setText(item.char)
                 self._set_spin(self._emoji_size, item.size)
+                self._emoji_flip.setChecked(item.flip)
                 self._emoji_shadow.setChecked(item.shadow)
                 if self._emoji_shadow_strength.value() != round(item.shadow_strength * 100):
                     self._emoji_shadow_strength.setValue(round(item.shadow_strength * 100))

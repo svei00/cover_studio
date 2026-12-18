@@ -109,6 +109,7 @@ _HANDLE_CURSORS = {
     edit.Handle.LENS: Qt.SizeFDiagCursor,
     edit.Handle.CONN_START: Qt.CrossCursor, edit.Handle.CONN_END: Qt.CrossCursor,
     edit.Handle.MID: Qt.SizeAllCursor,
+    edit.Handle.FLIP: Qt.SizeHorCursor,
 }
 
 
@@ -588,7 +589,7 @@ class EditController(QObject):
         selected = self.selected_item()
         arrows = self._press_arrows = self.marker_arrows()   # se congelan: durante el gesto no se recalculan
         if selected is not None and not additive:
-            handle = edit.hit_handle(selected, p, tol, arrows)
+            handle = edit.hit_handle(selected, p, tol, arrows, self.scale())
             if handle is not None:
                 self._mode, self._orig, self._handle = "resize", selected, handle
                 return
@@ -834,7 +835,7 @@ class EditController(QObject):
             return Qt.CrossCursor
         selected = self.selected_item()
         if selected is not None:
-            handle = edit.hit_handle(selected, point, tol, self.marker_arrows())
+            handle = edit.hit_handle(selected, point, tol, self.marker_arrows(), self.scale())
             if handle is not None:
                 return _HANDLE_CURSORS[handle]
         if edit.hit_test(self.doc.items, point, tol, self.scale(), self.marker_arrows()) is not None:

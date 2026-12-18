@@ -73,14 +73,15 @@ MAX_LENS_FRAME_WIDTH = 20.0
 MIN_LENS_PART_WIDTH = 0.5    # grosor propio del origen o del conector
 MAX_LENS_PART_WIDTH = 20.0
 MARKER_RX = 6.0
-# Ovalo a mano alzada: una vuelta casi completa con un poco de sobra (el trazo se cruza al cerrar) y un temblor
-# suave del radio, fijo por marcador (depende de su id) para que no baile entre repintados.
-SKETCH_OVAL_POINTS = 72
-SKETCH_OVAL_SWEEP = 6.60       # radianes recorridos: un poco mas de una vuelta (2*pi = 6.2832)
+# Ovalo a mano alzada: una vuelta con un tramo largo de sobra (el trazo se solapa al cerrar SIN cruzarse: la pasada
+# final va por dentro de la inicial) y un temblor suave del radio, fijo por marcador (depende de su id) para que no baile
+# entre repintados.
+SKETCH_OVAL_POINTS = 84
+SKETCH_OVAL_SWEEP = 7.15       # radianes recorridos: 2*pi (6.2832) + ~50 grados de solape
 SKETCH_OVAL_WOBBLE = 0.034     # amplitud del temblor de 2 ondas (fraccion del radio)
 SKETCH_OVAL_WOBBLE_3 = 0.020
 SKETCH_OVAL_WOBBLE_5 = 0.012
-SKETCH_OVAL_SHRINK = 0.035     # la vuelta termina un poco por dentro, como un trazo rapido
+SKETCH_OVAL_SHRINK = 0.045     # la pasada final queda claramente por dentro, como un trazo rapido
 SKETCH_OVAL_CORE = 0.955       # radio base (deja margen para que el temblor casi no salga del rectangulo)
 ARROW_LENGTH = 72.0
 ARROW_GAP = 6.0

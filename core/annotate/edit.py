@@ -57,9 +57,11 @@ class Handle(str, Enum):
     CONN_START = "conn_start"   # extremo del conector de la lupa que toca el origen
     CONN_END = "conn_end"       # el que toca el lente
     MID = "mid"                 # tramo del medio de una flecha en Z: arrastrarlo lo desplaza a lo largo del recorrido
+    FLIP = "flip"               # emoji: asa lateral que lo invierte en espejo al cruzarlo al otro lado del centro
 
 
 MID_SNAP = 0.03   # al soltar el tramo del medio a menos de esto del centro (de 0 a 1) se queda justo en el centro
+FLIP_HANDLE_GAP = 12.0   # px (a escala 1) entre el borde del emoji y su asa de invertir
 
 CONNECTOR_HANDLE_CLEARANCE = 12.0   # px de la imagen: un asa lateral del origen tan cerca de un extremo del conector le cede el lugar
 
@@ -263,7 +265,7 @@ def rect_handles(r: Rect) -> dict[Handle, Point]:
     }
 
 
-def item_handles(item: Annotation, arrows: Arrows | None = None) -> dict[Handle, Point]:
+def item_handles(item: Annotation, arrows: Arrows | None = None, scale: float = 1.0) -> dict[Handle, Point]:
     """Asas de redimensionado: 8 para rectangulos, 2 para flechas, para la lupa
     las 8 de su origen mas una (LENS) en la esquina del lente que cambia el zoom, y los dos extremos de su conector
     (CONN_START y CONN_END; donde coinciden con un asa lateral del origen, esta cede su lugar). Un marcador
@@ -304,6 +306,10 @@ def item_handles(item: Annotation, arrows: Arrows | None = None) -> dict[Handle,
         if mid is not None:
             handles[Handle.MID] = mid
         return handles
+    if isinstance(item, Emoji):
+        r = item.size * scale
+        side = 1.0 if item.flip else -1.0   # el asa va del lado hacia donde mira el emoji
+        return {Handle.FLIP: (item.center[0] + side * (r + FLIP_HANDLE_GAP * scale), item.center[1])}
     return {}
 
 
@@ -325,10 +331,10 @@ def curve_middle_handle(a: Arrow) -> Point | None:
     return curve_apex(a.start, a.end, a.curve_bend)
 
 
-def hit_handle(item: Annotation, p: Point, tol: float, arrows: Arrows | None = None) -> Handle | None:
+def hit_handle(item: Annotation, p: Point, tol: float, arrows: Arrows | None = None, scale: float = 1.0) -> Handle | None:
     """Asa bajo el punto; si hay varias cerca gana la mas cercana."""
     best: tuple[float, Handle] | None = None
-    for handle, pos in item_handles(item, arrows).items():
+    for handle, pos in item_handles(item, arrows, scale).items():
         d = math.hypot(p[0] - pos[0], p[1] - pos[1])
         if d <= tol and (best is None or d < best[0]):
             best = (d, handle)
@@ -527,6 +533,10 @@ def resize_item(
             return replace(item, end=p)
         if handle is Handle.MID:
             return _drag_route_handle(item, p)
+        return item
+    if isinstance(item, Emoji):
+        if handle is Handle.FLIP:   # cruzar el asa al otro lado del centro lo invierte en espejo
+            return replace(item, flip=p[0] > item.center[0])
         return item
     if isinstance(item, Magnifier):
         return _resize_lens(item, handle, p, min_size)

@@ -321,7 +321,7 @@ def item_to_dict(item: Annotation) -> dict:
                 "glow_color": item.glow_color, "glow_strength": item.glow_strength, "glow_size": item.glow_size}
     if isinstance(item, Emoji):
         return {"type": "emoji", "id": item.id, "center": list(item.center), "char": item.char, "size": item.size,
-                "shadow": item.shadow, "shadow_strength": item.shadow_strength}
+                "shadow": item.shadow, "shadow_strength": item.shadow_strength, "flip": item.flip}
     if isinstance(item, Highlight):
         return {"type": "highlight", "id": item.id, "rect": _rect_to_list(item.rect), "color": item.color,
                 "mode": item.mode.value, "opacity": item.opacity, "radius": item.radius}
@@ -417,6 +417,7 @@ def item_from_dict(data: dict) -> Annotation:
                 _number_or_default(data.get("size"), MIN_EMOJI_SIZE, MAX_EMOJI_SIZE, EMOJI_SIZE),
                 data.get("shadow") is not False,
                 _number_or_default(data.get("shadow_strength"), MIN_ARROW_SHADOW, MAX_ARROW_SHADOW, 1.0),
+                data.get("flip") is True,
             )
         if kind == "text":
             return TextLabel(

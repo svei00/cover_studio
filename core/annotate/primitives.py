@@ -441,7 +441,8 @@ def _sketch_phases(m: Marker) -> tuple[float, float, float, float]:
 def sketch_oval_points(
     center: Point, rx: float, ry: float, phases: tuple[float, float, float, float]
 ) -> tuple[Point, ...]:
-    """Puntos de un ovalo dibujado a mano: mas de una vuelta (el trazo se cruza al cerrar) con el radio temblando un poco."""
+    """Puntos de un ovalo dibujado a mano: una vuelta con solape final (la pasada que cierra va por dentro, sin cruzarse) y el
+    radio temblando un poco."""
     cx, cy = center
     if rx <= 0 or ry <= 0:
         return ()

@@ -323,7 +323,7 @@ class AnnotateCanvas(QWidget):
         item = self._controller.selected_item()
         if item is None:
             return
-        handles = edit.item_handles(item, self._controller.marker_arrows())
+        handles = edit.item_handles(item, self._controller.marker_arrows(), self._controller.scale())
         if not isinstance(item, Arrow):
             pen = QPen(QColor(SELECTION_COLOR), 1.5, Qt.DashLine)
             painter.setPen(pen)
@@ -338,7 +338,7 @@ class AnnotateCanvas(QWidget):
         for handle, point in handles.items():
             c = self.image_to_view(point)
             box = QRectF(c.x() - half, c.y() - half, HANDLE_PX, HANDLE_PX)
-            if handle in (edit.Handle.CONN_START, edit.Handle.CONN_END, edit.Handle.MID):   # los del conector y el de la Z son redondos y de otro color
+            if handle in (edit.Handle.CONN_START, edit.Handle.CONN_END, edit.Handle.MID, edit.Handle.FLIP):   # conector, Z e invertir: redondos y azules
                 painter.setBrush(QColor(SELECTION_COLOR))
                 painter.drawEllipse(box)
                 painter.setBrush(QColor("#FFFFFF"))

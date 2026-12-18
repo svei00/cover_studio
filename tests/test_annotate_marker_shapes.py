@@ -81,11 +81,11 @@ def test_el_ovalo_a_mano_es_un_trazo_cerrado_con_temblor_estable():
     assert len(main) == 1 and len(glow) == 9
     pts = main[0].points
     assert len(pts) > 40
-    # el trazo da mas de una vuelta (se cruza al cerrar) y cabe casi justo en el rectangulo
+    # el trazo da mas de una vuelta con un solape largo y cabe casi justo en el rectangulo
     import math
     angles = [math.atan2(y - CENTER[1], x - CENTER[0]) for x, y in pts]
     sweep = sum((b - a + math.pi) % math.tau - math.pi for a, b in zip(angles, angles[1:]))
-    assert abs(sweep) > math.tau + 0.15
+    assert abs(sweep) > math.tau + 0.5
     xs, ys = [x for x, _ in pts], [y for _, y in pts]
     assert min(xs) >= RECT.x - 6 and max(xs) <= RECT.right + 6
     assert min(ys) >= RECT.y - 6 and max(ys) <= RECT.bottom + 6
@@ -95,6 +95,29 @@ def test_el_ovalo_a_mano_es_un_trazo_cerrado_con_temblor_estable():
     other = Marker("otro", RECT, ArrowSide.NONE, shape=MarkerShape.SKETCH_OVAL)
     other_pts = [p for p in marker_primitives(other, 1.0, ArrowSide.NONE) if isinstance(p, PPolyline) and p.stroke == RED][0].points
     assert other_pts != pts
+
+
+def test_el_ovalo_se_solapa_al_cerrar_sin_cruzarse():
+    m = Marker("m", RECT, ArrowSide.NONE, shape=MarkerShape.SKETCH_OVAL, glow=False)
+    pts = [p for p in marker_primitives(m, 1.0, ArrowSide.NONE) if isinstance(p, PPolyline)][0].points
+
+    def cruzan(a, b, c, d):
+        def orient(p, q, r):
+            return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        o1, o2, o3, o4 = orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)
+        return o1 * o2 < -1e-9 and o3 * o4 < -1e-9
+
+    edges = list(zip(pts, pts[1:]))
+    for i, (a, b) in enumerate(edges):
+        for j in range(i + 2, len(edges)):
+            c, d = edges[j]
+            if i == 0 and j == len(edges) - 1:
+                continue     # el primero y el ultimo comparten el punto de partida del recorrido
+            assert not cruzan(a, b, c, d), (i, j)
+    # el tramo final (el que cierra) queda por dentro de la primera pasada
+    import math
+    r = lambda p: math.hypot((p[0] - CENTER[0]) / (RECT.w / 2), (p[1] - CENTER[1]) / (RECT.h / 2))  # noqa: E731
+    assert r(pts[-1]) < r(pts[0])
 
 
 def test_la_flecha_del_ovalo_a_mano_sigue_saliendo_del_lado_del_rectangulo():

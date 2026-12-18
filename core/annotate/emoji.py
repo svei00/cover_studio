@@ -19,6 +19,7 @@ from core.annotate.model import Annotation, Emoji
 Renderer = Callable[[str, int], Image.Image | None]
 
 _cache: dict[tuple[str, int], Image.Image | None] = {}
+_mirrored: dict[int, Image.Image] = {}   # espejo horizontal de una imagen ya rasterizada (cacheada por id del original)
 _override: Renderer | None = None
 
 # Emojis que ofrece el selector (los utiles al anotar capturas); el usuario puede pegar cualquier otro.
@@ -84,6 +85,7 @@ def set_renderer(renderer: Renderer | None) -> None:
     global _override
     _override = renderer
     _cache.clear()
+    _mirrored.clear()
 
 
 def _normalize(img: Image.Image, px: int) -> Image.Image | None:
@@ -186,14 +188,24 @@ def image_key(e: Emoji) -> str:
     return f"emoji-{e.id}"
 
 
+def _mirror(img: Image.Image) -> Image.Image:
+    """Copia en espejo horizontal, cacheada por id del original (las imagenes base ya viven en `_cache`)."""
+    out = _mirrored.get(id(img))
+    if out is None:
+        out = img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        _mirrored[id(img)] = out
+    return out
+
+
 def emoji_images(items: Sequence[Annotation]) -> dict[str, Image.Image]:
-    """Imagen de cada sello del documento, por `image_key`: se mezcla con los recortes de las lupas al dibujar."""
+    """Imagen de cada sello del documento, por `image_key`: se mezcla con los recortes de las lupas al dibujar. Con
+    `flip` va en espejo horizontal (tambien su sombra)."""
     out: dict[str, Image.Image] = {}
     for item in items:
         if isinstance(item, Emoji) and (img := render_emoji(item.char)) is not None:
-            out[image_key(item)] = img
+            out[image_key(item)] = _mirror(img) if item.flip else img
             if item.shadow and (shadow := render_shadow(item.char, item.shadow_strength)) is not None:
-                out[shadow_key(item)] = shadow
+                out[shadow_key(item)] = _mirror(shadow) if item.flip else shadow
     return out
 
 

@@ -316,6 +316,7 @@ class Emoji:
     size: float = EMOJI_SIZE
     shadow: bool = True
     shadow_strength: float = 1.0
+    flip: bool = False                  # espejo horizontal (los ojos que miran a la izquierda miran a la derecha)
 
 
 @dataclass(frozen=True)
