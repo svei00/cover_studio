@@ -919,10 +919,18 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
   recto hasta que se mueve la punta (lo dice el tooltip del Trazado; el texto de ayuda de la pagina no se alarga porque un texto largo ahi agranda el piso de alto de todo el panel y rompe `test_el_panel_tiene_scroll...`). La herramienta Marcador sigue creando la flecha recta. Tests:
   `tests/test_annotate_marker_arrow_route.py`.
 - **Formas del Marcador (2026-12-18)**: `Marker.shape` (`MarkerShape`: `RECT` el de siempre, `CIRCLE` circulo inscrito,
-  `SKETCH_OVAL` ovalo dibujado a mano con temblor determinista por id; el cierre se solapa en un tramo largo y la pasada final va
-  por dentro, sin cruzarse). Se eligen en el menu de los botones (renombrados "Marco con
+  `SKETCH_OVAL` ovalo de pincel, ver abajo). Se eligen en el menu de los botones (renombrados "Marco con
   flecha" y "Marco"); la forma guarda en JSON (`shape`, ausente o invalida = rectangulo) y el hit-test, las asas, el resplandor y la
   flecha la respetan. Tests: `tests/test_annotate_marker_shapes.py`.
+- **Ovalo de pincel (2026-12-21)**: el `SKETCH_OVAL` ya no es una linea de grosor parejo sino una brochada rellena
+  (`core/annotate/brush_oval.py`, geometria pura): vuelta y media (`SKETCH_OVAL_SWEEP = 9.0` rad desde `SKETCH_OVAL_START`), con la
+  punta roma y fina al empezar arriba a la izquierda, que engrosa, vuelve POR DENTRO sobre el inicio (los dos pasos se funden en
+  una barra gruesa arriba) y sale en un rabito afilado hacia afuera por la derecha. El radio sigue `SKETCH_OVAL_RADIUS` (puntos
+  avance/radio), el grosor maximo es `SKETCH_OVAL_WIDTH` veces el trazo del marco (limitado por el lado menor y por la curvatura para
+  que un ovalo aplastado no se doble sobre si mismo) y el temblor depende del id. Sale como un `PPolygon` relleno que SE SOLAPA a si
+  mismo: por eso el pintor de Qt lo dibuja con `Qt.WindingFill` (como el SVG, regla "no cero"); con la regla par-impar por defecto
+  las dos pasadas dejarian un hueco. El resplandor sigue siendo anillos de `PPolyline` sobre la linea central. Los proyectos
+  viejos con `sketch-oval` abren con la forma nueva (el dato es solo la forma).
 - No hecho: asa de arrastre para el grosor o la punta en el lienzo; curva con dos asas (Bezier
   cubica) para formas en S.
 

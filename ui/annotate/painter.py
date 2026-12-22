@@ -119,7 +119,8 @@ def paint_primitives(
         elif isinstance(p, PPolygon):
             painter.setPen(_pen(p.stroke, p.width, p.opacity, round_join=True))
             painter.setBrush(_brush(p.fill, p.fill_opacity))
-            painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in p.points]))
+            # regla "no cero" (como el SVG): un poligono que se solapa a si mismo, como el ovalo de pincel, no deja huecos
+            painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in p.points]), Qt.WindingFill)
         elif isinstance(p, PCircle):
             painter.setPen(_pen(p.stroke, p.width, p.opacity, dash=p.dash, cap=p.cap))
             painter.setBrush(_brush(p.fill))

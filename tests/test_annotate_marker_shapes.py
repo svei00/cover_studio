@@ -19,6 +19,7 @@ from core.annotate.model import (
 from core.annotate.primitives import (
     PCircle,
     PLine,
+    PPolygon,
     PPolyline,
     PRect,
     marker_arrow,
@@ -73,51 +74,56 @@ def test_la_flecha_del_circulo_sale_de_su_borde_no_de_la_caja():
     assert start == pytest.approx((318.0, 140.0))
 
 
-def test_el_ovalo_a_mano_es_un_trazo_cerrado_con_temblor_estable():
+def _brush(m, scale=1.0):
+    return [p for p in marker_primitives(m, scale, ArrowSide.NONE) if isinstance(p, PPolygon) and p.fill == RED]
+
+
+def test_el_ovalo_de_pincel_es_una_brocha_rellena_con_temblor_estable():
     m = Marker("m", RECT, ArrowSide.NONE, shape=MarkerShape.SKETCH_OVAL)
     prims = marker_primitives(m, 1.0, ArrowSide.NONE)
-    main = [p for p in prims if isinstance(p, PPolyline) and p.stroke == RED]
     glow = [p for p in prims if isinstance(p, PPolyline) and p.stroke == GLOW_GOLD]
-    assert len(main) == 1 and len(glow) == 9
-    pts = main[0].points
-    assert len(pts) > 40
-    # el trazo da mas de una vuelta con un solape largo y cabe casi justo en el rectangulo
-    import math
-    angles = [math.atan2(y - CENTER[1], x - CENTER[0]) for x, y in pts]
-    sweep = sum((b - a + math.pi) % math.tau - math.pi for a, b in zip(angles, angles[1:]))
-    assert abs(sweep) > math.tau + 0.5
+    brush = _brush(m)
+    assert len(brush) == 1 and len(glow) == 9
+    pts = brush[0].points
+    assert len(pts) > 200 and brush[0].stroke is None
     xs, ys = [x for x, _ in pts], [y for _, y in pts]
-    assert min(xs) >= RECT.x - 6 and max(xs) <= RECT.right + 6
+    # cabe casi justo en el rectangulo; solo el rabito final sale un poco por la derecha
+    assert min(xs) >= RECT.x - 6 and max(xs) <= RECT.right + 14
     assert min(ys) >= RECT.y - 6 and max(ys) <= RECT.bottom + 6
     # estable entre llamadas, pero cada marcador tiembla distinto
-    again = marker_primitives(m, 1.0, ArrowSide.NONE)
-    assert [p for p in again if isinstance(p, PPolyline) and p.stroke == RED][0].points == pts
+    assert _brush(m)[0].points == pts
     other = Marker("otro", RECT, ArrowSide.NONE, shape=MarkerShape.SKETCH_OVAL)
-    other_pts = [p for p in marker_primitives(other, 1.0, ArrowSide.NONE) if isinstance(p, PPolyline) and p.stroke == RED][0].points
-    assert other_pts != pts
+    assert _brush(other)[0].points != pts
 
 
-def test_el_ovalo_se_solapa_al_cerrar_sin_cruzarse():
-    m = Marker("m", RECT, ArrowSide.NONE, shape=MarkerShape.SKETCH_OVAL, glow=False)
-    pts = [p for p in marker_primitives(m, 1.0, ArrowSide.NONE) if isinstance(p, PPolyline)][0].points
-
-    def cruzan(a, b, c, d):
-        def orient(p, q, r):
-            return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
-        o1, o2, o3, o4 = orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)
-        return o1 * o2 < -1e-9 and o3 * o4 < -1e-9
-
-    edges = list(zip(pts, pts[1:]))
-    for i, (a, b) in enumerate(edges):
-        for j in range(i + 2, len(edges)):
-            c, d = edges[j]
-            if i == 0 and j == len(edges) - 1:
-                continue     # el primero y el ultimo comparten el punto de partida del recorrido
-            assert not cruzan(a, b, c, d), (i, j)
-    # el tramo final (el que cierra) queda por dentro de la primera pasada
+def test_el_ovalo_de_pincel_da_vuelta_y_media_y_sale_en_un_rabito_hacia_afuera():
     import math
+    from core.annotate import brush_oval, style
+    line = brush_oval.centerline(CENTER, RECT.w / 2, RECT.h / 2, (0.0, 0.0, 0.0, 0.0))
+    angles = [math.atan2((y - CENTER[1]) / (RECT.h / 2), (x - CENTER[0]) / (RECT.w / 2)) for x, y in line]
+    sweep = sum((b - a + math.pi) % math.tau - math.pi for a, b in zip(angles, angles[1:]))
+    assert sweep == pytest.approx(style.SKETCH_OVAL_SWEEP, abs=0.2) and sweep > math.tau + 2
     r = lambda p: math.hypot((p[0] - CENTER[0]) / (RECT.w / 2), (p[1] - CENTER[1]) / (RECT.h / 2))  # noqa: E731
-    assert r(pts[-1]) < r(pts[0])
+    assert r(line[-1]) > r(line[0])                       # el rabito sale por fuera de la vuelta inicial
+    assert min(r(p) for p in line[len(line) * 7 // 10:]) < r(line[0])   # la segunda pasada va por dentro
+
+
+def test_el_grosor_de_la_brocha_nace_romo_engrosa_y_termina_en_punta():
+    from core.annotate import brush_oval
+    line = brush_oval.centerline(CENTER, RECT.w / 2, RECT.h / 2, (0.0, 0.0, 0.0, 0.0))
+    widths = brush_oval._widths(line, CENTER, 12.0)
+    assert widths[0] < 0.4 * max(widths) and widths[-1] < 0.1 * max(widths)
+    assert max(widths) == pytest.approx(12.0, rel=0.3)
+    assert all(w >= 0 for w in widths)
+
+
+def test_el_ovalo_de_pincel_no_se_degenera_en_tamanos_extremos():
+    for rect in (Rect(0, 0, 400, 6), Rect(0, 0, 6, 400), Rect(0, 0, 3, 3), Rect(0, 0, 0, 0)):
+        m = Marker("m", rect, ArrowSide.TOP, shape=MarkerShape.SKETCH_OVAL)
+        marker_primitives(m, 1.0, ArrowSide.TOP)          # no revienta
+    m = Marker("m", Rect(0, 0, 400, 6), ArrowSide.NONE, shape=MarkerShape.SKETCH_OVAL, glow=False)
+    for x, y in _brush(m)[0].points:
+        assert -20 <= y <= 26                              # la brocha se limita al alto del ovalo
 
 
 def test_la_flecha_del_ovalo_a_mano_sigue_saliendo_del_lado_del_rectangulo():

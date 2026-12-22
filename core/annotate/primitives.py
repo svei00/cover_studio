@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from core.annotate import bracket as bracket_geometry
-from core.annotate import freehand, icons, lens, style
+from core.annotate import brush_oval, freehand, icons, lens, style
 from core.annotate.emoji import image_key as emoji_image_key
 from core.annotate.emoji import shadow_key as emoji_shadow_key
 from core.annotate.numbering import step_label
@@ -441,25 +441,8 @@ def _sketch_phases(m: Marker) -> tuple[float, float, float, float]:
 def sketch_oval_points(
     center: Point, rx: float, ry: float, phases: tuple[float, float, float, float]
 ) -> tuple[Point, ...]:
-    """Puntos de un ovalo dibujado a mano: una vuelta con solape final (la pasada que cierra va por dentro, sin cruzarse) y el
-    radio temblando un poco."""
-    cx, cy = center
-    if rx <= 0 or ry <= 0:
-        return ()
-    p1, p2, p3, a0 = phases
-    out: list[Point] = []
-    for i in range(style.SKETCH_OVAL_POINTS + 1):
-        t = i / style.SKETCH_OVAL_POINTS
-        a = a0 + t * style.SKETCH_OVAL_SWEEP
-        r = (
-            style.SKETCH_OVAL_CORE
-            + style.SKETCH_OVAL_WOBBLE * math.sin(2 * a + p1)
-            + style.SKETCH_OVAL_WOBBLE_3 * math.sin(3 * a + p2)
-            + style.SKETCH_OVAL_WOBBLE_5 * math.sin(5 * a + p3)
-        )
-        r *= 1.0 - style.SKETCH_OVAL_SHRINK * t
-        out.append((cx + rx * r * math.cos(a), cy + ry * r * math.sin(a)))
-    return tuple(out)
+    """Centro de la pasada del ovalo de pincel (de ahi salen el resplandor y el contorno relleno)."""
+    return brush_oval.centerline(center, rx, ry, phases)
 
 
 def marker_arrow_length_factor(m: Marker) -> float:
@@ -598,7 +581,7 @@ def marker_primitives(
     elif m.shape is MarkerShape.CIRCLE:
         out.append(PCircle(box.center, box.w / 2, None, stroke, sw))
     else:
-        out.append(PPolyline(sketch_oval_points(box.center, box.w / 2, box.h / 2, phases), stroke, sw))
+        out.append(PPolygon(brush_oval.outline(box.center, box.w / 2, box.h / 2, phases, sw), stroke, None))   # brocha rellena
     if side is not ArrowSide.NONE:
         if m.custom_arrow:
             start, tip = m.arrow_start, m.arrow_tip

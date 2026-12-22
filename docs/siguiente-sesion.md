@@ -28,8 +28,8 @@ sincronizado con ellas:
   `alerta2`, "Alerta 2" = `alerta`); opacidad por defecto 80 % (restablecer vuelve a 80 %). Los proyectos viejos conservan su
   opacidad guardada; sin la clave abren al 100 %.
 - **Emoji en espejo y ovalo a mano (segunda tanda del 2026-12-18, aprobada)**: `Emoji.flip` + asa azul `Handle.FLIP` (arrastrarla al otro
-  lado del centro invierte, como la Llave) + casilla "Invertir (espejo horizontal)" en el panel; JSON `flip`. El ovalo a mano tiene un
-  solape de cierre mas largo y por dentro, sin cruzarse (`SKETCH_OVAL_SWEEP = 7.15`, `SKETCH_OVAL_SHRINK = 0.045`). Tests:
+  lado del centro invierte, como la Llave) + casilla "Invertir (espejo horizontal)" en el panel; JSON `flip`. El ovalo a mano es ahora
+  una brochada rellena de vuelta y media (2026-12-21, `core/annotate/brush_oval.py`; el pintor de Qt usa `Qt.WindingFill`). Tests:
   `tests/test_annotate_emoji.py`, `tests/test_annotate_marker_shapes.py`.
 
 ## 1. Que hay (estado al cerrar la sesion anterior)

@@ -73,16 +73,23 @@ MAX_LENS_FRAME_WIDTH = 20.0
 MIN_LENS_PART_WIDTH = 0.5    # grosor propio del origen o del conector
 MAX_LENS_PART_WIDTH = 20.0
 MARKER_RX = 6.0
-# Ovalo a mano alzada: una vuelta con un tramo largo de sobra (el trazo se solapa al cerrar SIN cruzarse: la pasada
-# final va por dentro de la inicial) y un temblor suave del radio, fijo por marcador (depende de su id) para que no baile
-# entre repintados.
-SKETCH_OVAL_POINTS = 84
-SKETCH_OVAL_SWEEP = 7.15       # radianes recorridos: 2*pi (6.2832) + ~50 grados de solape
+# Ovalo de pincel (core/annotate/brush_oval.py): una brochada de vuelta y media. Empieza arriba a la izquierda con la punta roma,
+# rodea, vuelve por dentro sobre el inicio y sale en un rabito fino hacia afuera por la derecha. Un temblor suave del radio,
+# fijo por marcador (depende de su id), evita que baile entre repintados.
+SKETCH_OVAL_POINTS = 120
+SKETCH_OVAL_SWEEP = 9.0        # radianes recorridos: 2*pi (6.28) mas ~160 grados de la segunda pasada
+SKETCH_OVAL_START = -2.6       # angulo del inicio (arriba a la izquierda; y crece hacia abajo)
 SKETCH_OVAL_WOBBLE = 0.034     # amplitud del temblor de 2 ondas (fraccion del radio)
 SKETCH_OVAL_WOBBLE_3 = 0.020
 SKETCH_OVAL_WOBBLE_5 = 0.012
-SKETCH_OVAL_SHRINK = 0.045     # la pasada final queda claramente por dentro, como un trazo rapido
-SKETCH_OVAL_CORE = 0.955       # radio base (deja margen para que el temblor casi no salga del rectangulo)
+SKETCH_OVAL_CORE = 0.90        # radio base de la pasada (deja sitio al grosor y al rabito que sale hacia afuera)
+# radio relativo segun el avance (0 a 1): vuelta de fuera, tramo de dentro sobre el inicio y rabito que sale hacia afuera
+SKETCH_OVAL_RADIUS = ((0.0, 1.0), (0.50, 1.0), (0.70, 0.93), (0.86, 0.94), (1.0, 1.10))
+SKETCH_OVAL_WIDTH = 3.0        # grosor maximo, en multiplos del trazo del marco
+SKETCH_OVAL_WIDTH_CAP = 0.30   # y nunca mas de esta fraccion del lado menor del ovalo
+SKETCH_OVAL_START_WIDTH = 0.22  # grosor de la punta del inicio (fraccion del maximo)
+SKETCH_OVAL_RAMP = 0.12        # en que parte del recorrido alcanza el grosor maximo
+SKETCH_OVAL_TAIL_AT = 0.80     # desde donde se afila el rabito final
 ARROW_LENGTH = 72.0
 ARROW_GAP = 6.0
 ARROW_HEAD = 13.0
