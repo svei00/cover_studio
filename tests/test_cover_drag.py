@@ -15,6 +15,9 @@ def measure(text: str, size: float) -> float:
     return len(text) * size * 0.5
 
 
+DEFAULT_CONFIG = CoverConfig()    # lienzo de 1920 x 1080 con los valores de fabrica
+
+
 # --- nucleo: posicion propia del subtitulo -----------------------------------------------------
 
 def _rect(**overrides):
@@ -41,8 +44,22 @@ def test_la_posicion_propia_nunca_saca_la_franja_del_lienzo():
     assert r.x + r.width <= 1584 + 1e-6 and r.y + r.height <= 891 + 1e-6
 
 
-def test_solo_una_coordenada_no_cuenta():
-    assert _rect(subtitle_x=300.0, subtitle_y=None).x == _rect().x
+def test_cada_coordenada_es_independiente():
+    auto = _rect(subtitle_x=None, subtitle_y=None)
+    solo_x, solo_y = _rect(subtitle_x=300.0, subtitle_y=None), _rect(subtitle_x=None, subtitle_y=200.0)
+    assert (solo_x.x, solo_x.y) == (300.0, auto.y)          # la Y sigue a la posicion elegida
+    assert (solo_y.x, solo_y.y) == (auto.x, 200.0)          # y la X tambien
+
+
+def test_de_fabrica_solo_la_y_esta_fija():
+    assert (DEFAULT_CONFIG.subtitle_x, DEFAULT_CONFIG.subtitle_y) == (None, 875.0)
+    r = compute_subtitle_layout(DEFAULT_CONFIG, "Mi subtitulo", measure).rect
+    assert r.y == 875.0 and r.x == pytest.approx(DEFAULT_CONFIG.canvas.width - 24 * 1920 / 1584 - r.width)
+
+
+def test_en_un_lienzo_mas_bajo_la_y_de_fabrica_se_acomoda_dentro():
+    r = _rect(subtitle_y=875.0)             # el lienzo de estas pruebas mide 891 de alto
+    assert r.y + r.height <= 891 + 1e-6
 
 
 def test_la_posicion_propia_se_guarda_y_se_recupera(tmp_path):
@@ -53,19 +70,19 @@ def test_la_posicion_propia_se_guarda_y_se_recupera(tmp_path):
 
 def test_un_preset_viejo_no_trae_posicion_propia():
     c = config_from_dict({"band_color": "#ABCDEF"})
-    assert c.subtitle_x is None and c.subtitle_y is None
+    assert c.subtitle_x is None and c.subtitle_y == 875.0       # sin el dato, el de fabrica
 
 
-@pytest.mark.parametrize("data", [
-    {"subtitle_x": "izquierda", "subtitle_y": 10},
-    {"subtitle_x": 10, "subtitle_y": None},
-    {"subtitle_x": None, "subtitle_y": 10},
-    {"subtitle_x": True, "subtitle_y": 5},
-    {"subtitle_x": [1], "subtitle_y": [2]},
+@pytest.mark.parametrize("data,esperado", [
+    ({"subtitle_x": "izquierda", "subtitle_y": 10}, (None, 10)),     # cada eje se valida por separado
+    ({"subtitle_x": 10, "subtitle_y": None}, (10, None)),
+    ({"subtitle_x": None, "subtitle_y": 10}, (None, 10)),
+    ({"subtitle_x": True, "subtitle_y": 5}, (None, 5)),
+    ({"subtitle_x": [1], "subtitle_y": [2]}, (None, None)),
 ])
-def test_una_posicion_danada_o_incompleta_se_ignora(data):
+def test_una_posicion_danada_se_ignora_por_eje(data, esperado):
     c = config_from_dict(data)
-    assert c.subtitle_x is None and c.subtitle_y is None
+    assert (c.subtitle_x, c.subtitle_y) == esperado
 
 
 # --- interfaz ------------------------------------------------------------------------------------
@@ -191,10 +208,11 @@ def test_elegir_una_posicion_o_el_boton_devuelven_a_la_automatica(window):
     assert window.config.subtitle_x is not None
     window.subtitle_position_combo.setCurrentIndex(window.subtitle_position_combo.findData(SubtitlePosition.BOTTOM_LEFT))
     assert window.config.subtitle_x is None and not window.subtitle_reset_position_btn.isEnabled()
+    assert window.config.subtitle_y == 875.0                  # vuelve a la Y de fabrica, no al borde del lienzo
     drag(window, pv._subtitle_rect_widget(), 0, -200)
     assert window.config.subtitle_x is not None and window.subtitle_reset_position_btn.isEnabled()
     window.subtitle_reset_position_btn.click()
-    assert window.config.subtitle_x is None and window.config.subtitle_y is None
+    assert window.config.subtitle_x is None and window.config.subtitle_y == 875.0
     assert not window.subtitle_reset_position_btn.isEnabled()
     settle(until=lambda: render_idle(window) and pv._subtitle_rect.x == pytest.approx(24 * 1920 / 1584))   # vuelve abajo-izquierda
 

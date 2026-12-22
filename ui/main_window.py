@@ -829,7 +829,7 @@ class MainWindow(QMainWindow):
 
     def _on_subtitle_position_changed(self, _index: int) -> None:
         self.config.subtitle_position = SubtitlePosition(self.subtitle_position_combo.currentData())
-        self.config.subtitle_x = self.config.subtitle_y = None   # elegir una posicion suelta la puesta a mano
+        self._restore_default_subtitle_position()   # elegir una posicion suelta la puesta a mano
         self._update_subtitle_reset_button()
 
     def _on_subtitle_text_color_changed(self, hex_color: str) -> None:
@@ -1303,14 +1303,22 @@ class MainWindow(QMainWindow):
         step = self.subtitle_step_spin.value()
         self._on_subtitle_dragged(round(layout.rect.x) + dx * step, round(layout.rect.y) + dy * step)
 
+    def _restore_default_subtitle_position(self) -> None:
+        """La posicion de fabrica (X automatica segun el combo, Y la de siempre), no la esquina del lienzo."""
+        defaults = default_cover_config()
+        self.config.subtitle_x, self.config.subtitle_y = defaults.subtitle_x, defaults.subtitle_y
+
     def _on_subtitle_reset_position_clicked(self) -> None:
-        self.config.subtitle_x = self.config.subtitle_y = None
+        self._restore_default_subtitle_position()
         self._update_subtitle_reset_button()
         self._sync_subtitle_position_spins()
         self._schedule_preview_update()
 
     def _update_subtitle_reset_button(self) -> None:
-        self.subtitle_reset_position_btn.setEnabled(self.config.subtitle_x is not None)
+        defaults = default_cover_config()
+        self.subtitle_reset_position_btn.setEnabled(
+            (self.config.subtitle_x, self.config.subtitle_y) != (defaults.subtitle_x, defaults.subtitle_y)
+        )
 
     # ------------------------------------------------------------------
     # Medicion de texto y generacion

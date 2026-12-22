@@ -54,12 +54,10 @@ def config_from_dict(data: dict) -> CoverConfig:
         kwargs["vertical_position"] = VerticalPosition(kwargs["vertical_position"])
     if "font_weight" in kwargs:
         kwargs["font_weight"] = FontWeight(kwargs["font_weight"])
-    for key in ("subtitle_x", "subtitle_y"):
+    for key in ("subtitle_x", "subtitle_y"):   # cada eje es independiente; uno danado queda automatico
         value = kwargs.get(key)
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
-            kwargs["subtitle_x"] = kwargs["subtitle_y"] = None   # dato danado: posicion automatica
-    if (kwargs.get("subtitle_x") is None) != (kwargs.get("subtitle_y") is None):
-        kwargs["subtitle_x"] = kwargs["subtitle_y"] = None       # van juntas: si falta una, ninguna
+            kwargs[key] = None
     for key in ("subtitle_bg_color2", "subtitle_border_color2", "subtitle_outline_color"):   # un color danado usa el de siempre
         if key in kwargs and not (isinstance(kwargs[key], str) and _HEX_RE.fullmatch(kwargs[key])):
             del kwargs[key]

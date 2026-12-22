@@ -76,6 +76,9 @@ class BandGeometry:
     height: float
 
 
+DEFAULT_SUBTITLE_Y = 875.0
+
+
 @dataclass
 class CoverConfig:
     canvas: CanvasSize = CanvasSize(1920, 1080)
@@ -83,8 +86,8 @@ class CoverConfig:
     accent_color: str = "#3182DF"
     text_color: str = "#F1EBDF"
     text_outline_color: str = "#B38E5D"
-    text_outline_enabled: bool = False
-    band_opacity: float = 0.90
+    text_outline_enabled: bool = True
+    band_opacity: float = 0.70
     accent_opacity_independent: bool = False
     accent_opacity: float = 0.90
     orientation: Orientation = Orientation.BOTTOM_RIGHT
@@ -109,14 +112,15 @@ class CoverConfig:
     subtitle_position: SubtitlePosition = SubtitlePosition.BOTTOM_RIGHT
     subtitle_text_color: str = "#F1EBDF"
     subtitle_bg_color: str = "#1B3350"
-    subtitle_bg_opacity: float = 0.90        # solo del relleno: el texto y el borde van al 100 %
+    subtitle_bg_opacity: float = 0.75        # solo del relleno: el texto y el borde van al 100 %
     subtitle_border_color: str = "#2F80D6"
     subtitle_border_width: float = 2.0       # px; 0 = sin borde
     subtitle_font_size: float = 36.0
-    # esquina superior izquierda elegida arrastrando el subtitulo en la vista previa (px del lienzo);
-    # None = la que da `subtitle_position`. Van juntas.
+    # esquina superior izquierda de la franja (px del lienzo; al arrastrarla en la vista previa se fijan las dos);
+    # None = la que da `subtitle_position`. Cada eje es independiente: de fabrica solo Y esta fijo (875 px) y la
+    # X sigue a la posicion elegida. Si el lienzo es mas bajo, la franja se acomoda dentro de el.
     subtitle_x: float | None = None
-    subtitle_y: float | None = None
+    subtitle_y: float | None = DEFAULT_SUBTITLE_Y
     # Degradado de dos colores en el relleno de la franja: del `subtitle_bg_color` al `subtitle_bg_color2`
     # (por defecto, el azul de acento de la marca). La opacidad del fondo aplica a todo el degradado.
     subtitle_gradient: bool = False
@@ -125,10 +129,10 @@ class CoverConfig:
     # Degradado de dos colores en el BORDE de la franja: del `subtitle_border_color` al `subtitle_border_color2`
     # (por defecto, el verde de la banda: azul -> verde, al reves del relleno para que el borde se distinga).
     # Usa la misma direccion que el degradado del relleno.
-    subtitle_border_gradient: bool = False
+    subtitle_border_gradient: bool = True
     subtitle_border_color2: str = "#21B868"
     # Contorno de las letras, como el "Contorno del texto" del titulo (mismos colores y grosor automatico)
-    subtitle_outline_enabled: bool = False
+    subtitle_outline_enabled: bool = True
     subtitle_outline_color: str = "#B38E5D"
 
 
@@ -187,16 +191,17 @@ def compute_subtitle_layout(config: CoverConfig, text: str, measure: MeasureFn) 
     width = max(measure(line, font_size) for line in lines) + 2 * pad_x
     height = len(lines) * SUBTITLE_LINE_HEIGHT * font_size + 2 * pad_y
     width = min(width, canvas.width - 2 * margin)
-    if config.subtitle_x is not None and config.subtitle_y is not None:
-        x, y = config.subtitle_x, config.subtitle_y          # puesto a mano
+    if config.subtitle_position is SubtitlePosition.BOTTOM_LEFT:       # cada eje puesto a mano manda; el otro es automatico
+        x = margin
+    elif config.subtitle_position is SubtitlePosition.BOTTOM_CENTER:
+        x = (canvas.width - width) / 2
     else:
-        if config.subtitle_position is SubtitlePosition.BOTTOM_LEFT:
-            x = margin
-        elif config.subtitle_position is SubtitlePosition.BOTTOM_CENTER:
-            x = (canvas.width - width) / 2
-        else:
-            x = canvas.width - margin - width
-        y = canvas.height - margin - height
+        x = canvas.width - margin - width
+    y = canvas.height - margin - height
+    if config.subtitle_x is not None:
+        x = config.subtitle_x
+    if config.subtitle_y is not None:
+        y = config.subtitle_y
     x = min(max(0.0, x), max(0.0, canvas.width - width))   # nunca fuera del lienzo
     y = min(max(0.0, y), max(0.0, canvas.height - height))
     radius = min(height / 2, SUBTITLE_RADIUS * font_size)

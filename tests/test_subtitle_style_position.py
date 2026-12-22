@@ -12,12 +12,19 @@ from PIL import Image
 
 from core.geometry import (
     CanvasSize,
-    CoverConfig,
     GradientDirection,
     build_svg,
     compute_subtitle_layout,
     render_png,
 )
+from functools import partial
+
+from core.geometry import CoverConfig as _CoverConfig
+
+# los valores de fabrica ya traen contorno, degradado en el borde, opacidad 70 % e Y fija; estas pruebas parten del
+# subtitulo liso de antes y pasan lo que necesitan
+CoverConfig = partial(_CoverConfig, text_outline_enabled=False, band_opacity=0.90, subtitle_bg_opacity=0.90, subtitle_outline_enabled=False,
+                      subtitle_border_gradient=False, subtitle_y=None)
 from core.presets import config_from_dict, config_to_dict, load_preset, save_preset
 
 
@@ -33,10 +40,10 @@ def _svg(**overrides):
 # --- configuracion --------------------------------------------------------------------------
 
 def test_los_defaults_del_degradado_y_el_contorno():
-    c = CoverConfig()
+    c = _CoverConfig()
     assert c.subtitle_gradient is False and c.subtitle_bg_color2 == "#3182DF"
     assert c.subtitle_gradient_direction is GradientDirection.HORIZONTAL
-    assert c.subtitle_outline_enabled is False and c.subtitle_outline_color == "#B38E5D"   # el del titulo
+    assert c.subtitle_outline_enabled is True and c.subtitle_outline_color == "#B38E5D"   # el del titulo
 
 
 def test_se_guardan_y_se_recuperan(tmp_path):
@@ -47,9 +54,9 @@ def test_se_guardan_y_se_recuperan(tmp_path):
     assert load_preset(save_preset(c, "degradado", tmp_path)) == c
 
 
-def test_un_preset_viejo_abre_sin_degradado_ni_contorno():
+def test_un_preset_viejo_abre_sin_degradado_y_con_el_contorno_de_fabrica():
     c = config_from_dict({"band_color": "#ABCDEF", "subtitle_bg_opacity": 0.5})
-    assert (c.subtitle_gradient, c.subtitle_outline_enabled) == (False, False) and c.subtitle_bg_opacity == 0.5
+    assert (c.subtitle_gradient, c.subtitle_outline_enabled) == (False, True) and c.subtitle_bg_opacity == 0.5
 
 
 @pytest.mark.parametrize("data,campo,esperado", [
@@ -58,7 +65,7 @@ def test_un_preset_viejo_abre_sin_degradado_ni_contorno():
     ({"subtitle_outline_color": "#12"}, "subtitle_outline_color", "#B38E5D"),
     ({"subtitle_gradient_direction": "espiral"}, "subtitle_gradient_direction", GradientDirection.HORIZONTAL),
     ({"subtitle_gradient": "si"}, "subtitle_gradient", False),
-    ({"subtitle_outline_enabled": 1}, "subtitle_outline_enabled", False),
+    ({"subtitle_outline_enabled": 1}, "subtitle_outline_enabled", True),
 ])
 def test_un_dato_danado_usa_el_de_siempre(data, campo, esperado):
     assert getattr(config_from_dict(data), campo) == esperado
@@ -237,7 +244,7 @@ def _set(slider, value):
 def test_los_controles_nuevos_existen_con_sus_defaults(window):
     assert not window.subtitle_gradient_checkbox.isChecked() and window.subtitle_gradient_panel.isHidden()
     assert window.subtitle_bg_color2_picker.hex_color().upper() == "#3182DF"
-    assert not window.subtitle_outline_checkbox.isChecked() and not window.subtitle_outline_color_picker.isEnabled()
+    assert window.subtitle_outline_checkbox.isChecked() and window.subtitle_outline_color_picker.isEnabled()
     assert window.subtitle_outline_color_picker.hex_color().upper() == "#B38E5D"
     assert window.subtitle_step_spin.value() == 10
     labels = [window.subtitle_gradient_direction_combo.itemText(i) for i in range(window.subtitle_gradient_direction_combo.count())]
@@ -255,6 +262,7 @@ def test_el_degradado_se_enciende_y_muestra_sus_controles(window):
 
 
 def test_el_boton_de_colores_de_marca_usa_la_banda_y_el_acento(window):
+    window.subtitle_border_gradient_checkbox.setChecked(False)     # de fabrica el borde ya viene en degradado
     window.band_color_picker.set_hex_color("#21B868")
     window.accent_color_picker.set_hex_color("#3182DF")
     window.subtitle_brand_btn.click()
@@ -275,7 +283,7 @@ def test_los_controles_nuevos_reprograman_la_vista_previa(window):
         lambda: window.subtitle_gradient_checkbox.setChecked(True),
         lambda: window.subtitle_bg_color2_picker.set_hex_color("#445566"),
         lambda: window.subtitle_gradient_direction_combo.setCurrentIndex(2),
-        lambda: window.subtitle_outline_checkbox.setChecked(True),
+        lambda: window.subtitle_outline_checkbox.setChecked(not window.subtitle_outline_checkbox.isChecked()),
         lambda: window.subtitle_outline_color_picker.set_hex_color("#102030"),
     ):
         window._preview_timer.stop()

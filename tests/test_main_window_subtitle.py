@@ -40,7 +40,7 @@ def test_los_controles_nuevos_arrancan_con_los_valores_pedidos(window):
     assert window.subtitle_text_color_picker.hex_color().upper() == "#F1EBDF"
     assert window.subtitle_bg_color_picker.hex_color().upper() == "#1B3350"
     assert window.subtitle_border_color_picker.hex_color().upper() == "#2F80D6"
-    assert window.subtitle_opacity_slider.value() == 90 and window.subtitle_border_slider.value() == 2.0
+    assert window.subtitle_opacity_slider.value() == 75 and window.subtitle_border_slider.value() == 2.0
     assert window.subtitle_font_slider.value() == c.subtitle_font_size
     assert window.subtitle_position_combo.currentData() == SubtitlePosition.BOTTOM_RIGHT
     labels = [window.subtitle_position_combo.itemText(i) for i in range(window.subtitle_position_combo.count())]
@@ -80,7 +80,7 @@ def test_la_vista_previa_se_pide_con_el_subtitulo_y_con_cada_cambio(window):
     window.preview_widget.request_render = lambda *a, **k: pedidos.append(a)
     window.subtitle_edit.setText("Mi subtitulo")
     window._trigger_preview_render()
-    assert pedidos[-1][4] is not None and pedidos[-1][0].subtitle_bg_opacity == 0.9
+    assert pedidos[-1][4] is not None and pedidos[-1][0].subtitle_bg_opacity == 0.75
     _set(window.subtitle_opacity_slider, 30)
     _set(window.subtitle_border_slider, 8.0)
     window._trigger_preview_render()
@@ -116,13 +116,13 @@ def test_un_preset_con_subtitulo_llena_los_controles_y_uno_viejo_usa_los_default
     assert window.subtitle_text_color_picker.hex_color().upper() == "#ABCDEF"
     (tmp_path / "viejo.json").write_text('{"band_color": "#ABCDEF"}', encoding="utf-8")
     window._apply_config_to_widgets(load_preset(tmp_path / "viejo.json"))
-    assert window.subtitle_opacity_slider.value() == 90 and window.subtitle_border_slider.value() == 2.0
+    assert window.subtitle_opacity_slider.value() == 75 and window.subtitle_border_slider.value() == 2.0
 
 
 def test_restablecer_todo_vuelve_a_los_valores_del_subtitulo(window):
     _set(window.subtitle_opacity_slider, 10)
     window._on_reset_all_clicked()
-    assert window.subtitle_opacity_slider.value() == 90 and window.config.subtitle_bg_opacity == 0.9
+    assert window.subtitle_opacity_slider.value() == 75 and window.config.subtitle_bg_opacity == 0.75
 
 
 def _generar(window, tmp_path, nombre):

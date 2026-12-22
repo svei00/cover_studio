@@ -9,7 +9,16 @@ from dataclasses import replace
 import pytest
 from PIL import Image
 
-from core.geometry import CanvasSize, CoverConfig, GradientDirection, build_svg, compute_subtitle_layout, render_png
+from core.geometry import CanvasSize, GradientDirection, build_svg, compute_subtitle_layout, render_png
+
+from functools import partial
+
+from core.geometry import CoverConfig as _CoverConfig
+
+# los valores de fabrica ya traen contorno, degradado en el borde, opacidad 70 % e Y fija; estas pruebas parten del
+# subtitulo liso de antes y pasan lo que necesitan
+CoverConfig = partial(_CoverConfig, text_outline_enabled=False, band_opacity=0.90, subtitle_outline_enabled=False,
+                      subtitle_border_gradient=False, subtitle_y=None)
 from core.presets import config_from_dict, config_to_dict, load_preset, save_preset
 
 
@@ -29,8 +38,8 @@ def _sub_rect(svg):
 # --- configuracion ---------------------------------------------------------------------------
 
 def test_los_defaults_del_borde_en_degradado():
-    c = CoverConfig()
-    assert c.subtitle_border_gradient is False and c.subtitle_border_color2 == "#21B868"   # el verde de la banda
+    c = _CoverConfig()
+    assert c.subtitle_border_gradient is True and c.subtitle_border_color2 == "#21B868"   # el verde de la banda
 
 
 def test_se_guarda_y_se_recupera(tmp_path):
@@ -39,15 +48,16 @@ def test_se_guarda_y_se_recupera(tmp_path):
     assert load_preset(save_preset(c, "borde", tmp_path)) == c
 
 
-def test_un_preset_viejo_abre_sin_degradado_en_el_borde():
-    assert config_from_dict({"subtitle_gradient": True}).subtitle_border_gradient is False
+def test_un_preset_sin_el_dato_abre_con_el_degradado_del_borde_de_fabrica():
+    assert config_from_dict({"subtitle_gradient": True}).subtitle_border_gradient is True
+    assert config_from_dict({"subtitle_border_gradient": False}).subtitle_border_gradient is False
 
 
 @pytest.mark.parametrize("data,campo,esperado", [
     ({"subtitle_border_color2": "verde"}, "subtitle_border_color2", "#21B868"),
     ({"subtitle_border_color2": 3}, "subtitle_border_color2", "#21B868"),
-    ({"subtitle_border_gradient": "si"}, "subtitle_border_gradient", False),
-    ({"subtitle_border_gradient": 1}, "subtitle_border_gradient", False),
+    ({"subtitle_border_gradient": "si"}, "subtitle_border_gradient", True),
+    ({"subtitle_border_gradient": 1}, "subtitle_border_gradient", True),
 ])
 def test_un_dato_danado_usa_el_de_siempre(data, campo, esperado):
     assert getattr(config_from_dict(data), campo) == esperado
@@ -195,9 +205,9 @@ def window(qapp, tmp_path):
     return w
 
 
-def test_los_controles_del_borde_arrancan_apagados_y_ocultos(window):
-    assert not window.subtitle_border_gradient_checkbox.isChecked()
-    assert window.subtitle_border_gradient_panel.isHidden() and window.subtitle_gradient_common_panel.isHidden()
+def test_los_controles_del_borde_arrancan_encendidos_y_a_la_vista(window):
+    assert window.subtitle_border_gradient_checkbox.isChecked()
+    assert not window.subtitle_border_gradient_panel.isHidden() and not window.subtitle_gradient_common_panel.isHidden()
     assert window.subtitle_border_color2_picker.hex_color().upper() == "#21B868"
     assert window.subtitle_border_gradient_checkbox.text() == "Degradado en el borde"
     assert window.subtitle_gradient_checkbox.text() == "Degradado en el relleno"
@@ -230,6 +240,7 @@ def test_la_direccion_elegida_aplica_a_los_dos(window):
 
 
 def test_el_boton_de_marca_sin_nada_encendido_enciende_los_dos(window):
+    window.subtitle_border_gradient_checkbox.setChecked(False)     # de fabrica el borde ya viene en degradado
     window.band_color_picker.set_hex_color("#21B868")
     window.accent_color_picker.set_hex_color("#3182DF")
     window.subtitle_brand_btn.click()
@@ -250,7 +261,7 @@ def test_el_boton_de_marca_solo_toca_lo_que_esta_encendido(window):
 
 def test_los_controles_nuevos_reprograman_la_vista_previa(window):
     for accion in (
-        lambda: window.subtitle_border_gradient_checkbox.setChecked(True),
+        lambda: window.subtitle_border_gradient_checkbox.setChecked(not window.subtitle_border_gradient_checkbox.isChecked()),
         lambda: window.subtitle_border_color2_picker.set_hex_color("#102030"),
     ):
         window._preview_timer.stop()

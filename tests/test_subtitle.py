@@ -8,13 +8,20 @@ from PIL import Image
 
 from core.geometry import (
     CanvasSize,
-    CoverConfig,
     SubtitlePosition,
     build_svg,
     compute_subtitle_layout,
     render_png,
     render_png_bytes,
 )
+from functools import partial
+
+from core.geometry import CoverConfig as _CoverConfig
+
+# los valores de fabrica ya traen contorno, degradado en el borde, opacidad 70 % e Y fija; estas pruebas parten del
+# subtitulo liso de antes y pasan lo que necesitan
+CoverConfig = partial(_CoverConfig, text_outline_enabled=False, band_opacity=0.90, subtitle_outline_enabled=False,
+                      subtitle_border_gradient=False, subtitle_y=None)
 from core.presets import config_from_dict, config_to_dict, load_preset, save_preset
 from core.text_metrics import pillow_measure_fn
 
@@ -31,7 +38,7 @@ def measure(text: str, size: float) -> float:
 def test_los_defaults_son_los_pedidos():
     c = CoverConfig()
     assert (c.subtitle_text_color, c.subtitle_bg_color, c.subtitle_border_color) == ("#F1EBDF", "#1B3350", "#2F80D6")
-    assert (c.subtitle_bg_opacity, c.subtitle_border_width) == (0.90, 2.0)
+    assert (c.subtitle_bg_opacity, c.subtitle_border_width) == (0.75, 2.0)
     assert c.subtitle_position is SubtitlePosition.BOTTOM_RIGHT and 0 < c.subtitle_font_size < c.font_size
 
 
@@ -52,7 +59,7 @@ def test_un_preset_viejo_sin_claves_del_subtitulo_abre_con_los_defaults():
         del viejo[key]
     c = config_from_dict(viejo)
     assert c.band_color == "#ABCDEF"
-    assert c.subtitle_position is SubtitlePosition.BOTTOM_RIGHT and c.subtitle_bg_opacity == 0.90
+    assert c.subtitle_position is SubtitlePosition.BOTTOM_RIGHT and c.subtitle_bg_opacity == 0.75
 
 
 def test_una_posicion_desconocida_usa_la_de_siempre():
