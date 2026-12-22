@@ -35,8 +35,8 @@ from core.annotate.model import (
     TextLabel,
 )
 from core.annotate.primitives import (
-    arrow_path, bracket_tip_item, curve_apex, label_box, marker_arrow_path, marker_box, marker_route_arrow, step_extent,
-    stroke_curve,
+    OVAL_SHAPES, arrow_path, bracket_tip_item, curve_apex, label_box, marker_angle, marker_arrow_path, marker_box,
+    marker_outline_box, marker_route_arrow, rotate_point, step_extent, stroke_curve,
 )
 
 Point = tuple[float, float]
@@ -58,10 +58,14 @@ class Handle(str, Enum):
     CONN_END = "conn_end"       # el que toca el lente
     MID = "mid"                 # tramo del medio de una flecha en Z: arrastrarlo lo desplaza a lo largo del recorrido
     FLIP = "flip"               # emoji: asa lateral que lo invierte en espejo al cruzarlo al otro lado del centro
+    ROTATE = "rotate"           # marco ovalado: asa sobre el que lo gira
 
 
 MID_SNAP = 0.03   # al soltar el tramo del medio a menos de esto del centro (de 0 a 1) se queda justo en el centro
 FLIP_HANDLE_GAP = 12.0   # px (a escala 1) entre el borde del emoji y su asa de invertir
+ROTATE_HANDLE_GAP = 26.0   # px (a escala 1) entre el borde del ovalo y su asa de girar
+ROTATE_SNAP_STEP, ROTATE_SNAP = 45.0, 4.0   # al soltar a menos de 4 grados de un multiplo de 45 se queda en el
+_RING = (Handle.N, Handle.NE, Handle.E, Handle.SE, Handle.S, Handle.SW, Handle.W, Handle.NW)
 
 CONNECTOR_HANDLE_CLEARANCE = 12.0   # px de la imagen: un asa lateral del origen tan cerca de un extremo del conector le cede el lugar
 
@@ -155,6 +159,18 @@ def _distance_to_path(p: Point, path: Sequence[Point]) -> float:
     return min(distance_to_segment(p, a, b) for a, b in zip(path, path[1:]))
 
 
+def _local(m: Marker, p: Point) -> Point:
+    """El punto visto desde el marco sin girar: asi las pruebas de forma son las de siempre."""
+    return rotate_point(p, m.rect.center, -marker_angle(m))
+
+
+def cursor_handle(item: Annotation, handle: Handle) -> Handle:
+    """El asa que dice que cursor mostrar: en un marco girado, la de la direccion hacia donde de verdad quedo."""
+    if isinstance(item, Marker) and handle in _RING and (angle := marker_angle(item)):
+        return _RING[(_RING.index(handle) + round(angle / 45.0)) % 8]
+    return handle
+
+
 def hit_item(
     item: Annotation, p: Point, tol: float, scale: float, arrows: Arrows | None = None
 ) -> bool:
@@ -163,6 +179,7 @@ def hit_item(
         if arrow is not None and _distance_to_path(p, marker_arrow_path(item, *arrow)) <= tol:
             return True   # la flecha del marcador tambien cuenta
         box = marker_box(item)
+        p = _local(item, p)
         if item.shape is MarkerShape.RECT:
             outer = box.inflate(tol)
             inner = box.inflate(-tol)
@@ -248,7 +265,7 @@ def hit_test(
         if isinstance(item, Marker):
             box = marker_box(item)
             inside = (_contains(box.inflate(tol), p) if item.shape is MarkerShape.RECT
-                      else _ellipse_contains(box, p, tol))
+                      else _ellipse_contains(box, _local(item, p), tol))
             if inside:
                 return item.id
         elif isinstance(item, Spotlight) and _contains(item.rect.inflate(tol), p):
@@ -272,6 +289,11 @@ def item_handles(item: Annotation, arrows: Arrows | None = None, scale: float = 
     con flecha suma START (la cola) y END (la punta) de la flecha, que se pueden arrastrar."""
     if isinstance(item, Marker):
         handles = rect_handles(item.rect)
+        if item.shape in OVAL_SHAPES:
+            cx, cy = item.rect.center
+            handles[Handle.ROTATE] = (cx, item.rect.y - ROTATE_HANDLE_GAP * scale)
+            angle = marker_angle(item)
+            handles = {h: rotate_point(pos, (cx, cy), angle) for h, pos in handles.items()}
         arrow = (arrows or {}).get(item.id)
         if arrow is not None:
             handles[Handle.START], handles[Handle.END] = arrow
@@ -351,6 +373,8 @@ def selection_rect(item: Annotation, scale: float) -> Rect:
     """Caja que se dibuja alrededor de la anotacion seleccionada."""
     if isinstance(item, Stroke):
         return _stroke_box(item).inflate(item.width * scale / 2) if item.points else Rect(0, 0, 0, 0)
+    if isinstance(item, Marker) and marker_angle(item):
+        return marker_outline_box(item)
     if isinstance(item, (Marker, Redaction, Highlight, Spotlight, ImageOverlay)):
         return item.rect
     if isinstance(item, Bracket):
@@ -402,6 +426,7 @@ def _distance_to_marker_border(m: Marker, p: Point) -> float:
     box = marker_box(m)
     if m.shape is MarkerShape.RECT:
         return _distance_to_border(box, p)
+    p = _local(m, p)
     cx, cy = box.center
     rx, ry = box.w / 2, box.h / 2
     if rx <= 0 or ry <= 0:
@@ -505,6 +530,10 @@ def resize_item(
         else:
             tip = p
         return replace(item, arrow_start=start, arrow_tip=tip)
+    if isinstance(item, Marker) and handle is Handle.ROTATE:
+        return _rotate_marker(item, p)
+    if isinstance(item, Marker) and handle in _RING and marker_angle(item):
+        return _resize_rotated(item, handle, p, min_size)
     if isinstance(item, Marker) and handle is Handle.MID:
         arrow = (arrows or {}).get(item.id)
         if arrow is None:
@@ -545,6 +574,27 @@ def resize_item(
     if not isinstance(item, (Marker, Redaction, Highlight, Spotlight)):
         return item
     return replace(item, rect=resize_rect(item.rect, handle, p, min_size))
+
+
+def _rotate_marker(m: Marker, p: Point) -> Marker:
+    """Gira el ovalo para que su asa apunte hacia `p` (grados enteros, con iman en los multiplos de 45)."""
+    cx, cy = m.rect.center
+    if p == (cx, cy):
+        return m
+    angle = round(math.degrees(math.atan2(p[1] - cy, p[0] - cx)) + 90.0) % 360
+    nearest = round(angle / ROTATE_SNAP_STEP) * ROTATE_SNAP_STEP
+    if abs(angle - nearest) <= ROTATE_SNAP:
+        angle = nearest
+    return replace(m, angle=float(angle % 360))
+
+
+def _resize_rotated(m: Marker, handle: Handle, p: Point, min_size: float) -> Marker:
+    """Redimensiona en el marco sin girar y recoloca el centro para que el lado opuesto no se mueva en pantalla."""
+    old = m.rect.center
+    angle = marker_angle(m)
+    new = resize_rect(m.rect, handle, rotate_point(p, old, -angle), min_size)
+    cx, cy = rotate_point(new.center, old, angle)
+    return replace(m, rect=Rect(cx - new.w / 2, cy - new.h / 2, new.w, new.h))
 
 
 def _resize_overlay(item: ImageOverlay, handle: Handle, p: Point, min_size: float, free: bool) -> ImageOverlay:

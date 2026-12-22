@@ -95,6 +95,7 @@ class LensShape(str, Enum):
 class MarkerShape(str, Enum):
     RECT = "rect"                # rectangulo de esquinas redondeadas (el de siempre)
     CIRCLE = "circle"            # circulo inscrito en el rectangulo, centrado
+    OVAL = "oval"                # ovalo regular con las proporciones del rectangulo
     SKETCH_OVAL = "sketch-oval"  # ovalo con contorno a mano alzada (segun las proporciones del rectangulo)
 
 
@@ -200,6 +201,8 @@ class Marker:
     arrow_elbow_split: float = 0.5
     arrow_curve_bend: float = DEFAULT_CURVE_BEND
     shape: MarkerShape = MarkerShape.RECT          # forma del marco; RECT = el recuadro de siempre
+    angle: float = 0.0                             # solo ovalos: grados de giro (horario) alrededor del centro de `rect`
+    flip: bool = False                             # solo ovalo a mano: espejo horizontal de la brochada
 
     @property
     def custom_arrow(self) -> bool:

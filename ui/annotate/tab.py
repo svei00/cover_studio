@@ -94,7 +94,7 @@ def pil_to_qimage(img: Image.Image) -> QImage:
 
 TOOL_BUTTONS = (
     (Tool.SELECT, "Seleccionar", "Selecciona, mueve y redimensiona anotaciones"),
-    (Tool.MARKER, "Marco con flecha", "Marco con resplandor dorado y flecha: arrastra sobre la captura. La forma (rectangulo, circulo u ovalo a mano) se elige en su flecha o en el panel"),
+    (Tool.MARKER, "Marco con flecha", "Marco con resplandor dorado y flecha: arrastra sobre la captura. La forma (rectangulo, circulo, ovalo u ovalo a mano) se elige en su flecha o en el panel"),
     (Tool.MARKER_PLAIN, "Marco", "Marco con resplandor, sin flecha: arrastra sobre la captura. La forma se elige en su flecha o en el panel; la flecha se puede agregar despues en el panel"),
     (Tool.HIGHLIGHT, "Resaltar", "Resaltador: pinta una zona (texto, celdas) con un color translucido; arrastra sobre ella"),
     (Tool.ARROW, "Flecha", "Flecha dinamica: arrastra del inicio a la punta. En el panel: cuerpo conico o parejo, curva (con asa), codo, punta, sombra"),
@@ -324,7 +324,7 @@ class AnnotateTab(QWidget):
         self.dirtyChanged.emit(not clean)
 
     def _build_marker_shape_menus(self) -> None:
-        """Marco y Marco con flecha: la flecha del boton elige la forma (rectangulo, circulo u ovalo a mano) que se dibuja."""
+        """Marco y Marco con flecha: la flecha del boton elige la forma (rectangulo, circulo, ovalo u ovalo a mano) que se dibuja."""
         self.marker_shape_actions: dict[Tool, dict[MarkerShape, QAction]] = {}
         for tool in (Tool.MARKER, Tool.MARKER_PLAIN):
             button = self.tool_buttons[tool]

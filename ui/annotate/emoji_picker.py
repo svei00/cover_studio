@@ -4,7 +4,7 @@ el panel de emojis de Windows y el emoji nunca llegaba al cuadro). Se usa desde 
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QDialog, QGridLayout, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
 
@@ -19,6 +19,11 @@ def emoji_font(point_size: int = 16) -> QFont:
     font.setFamilies(EMOJI_FAMILIES)
     font.setPointSize(point_size)
     return font
+
+
+# Windows entrega un emoji compuesto caracter por caracter (👍 y despues su tono de piel; cada persona de una familia; el ️ de ❤️):
+# elegir con el primero lo dejaba a medias. Se espera a que dejen de llegar caracteres este tiempo.
+SETTLE_MS = 200
 
 
 class EmojiPicker(QWidget):
@@ -49,22 +54,21 @@ class EmojiPicker(QWidget):
         self.custom = QLineEdit()
         self.custom.setPlaceholderText("Otro: escribe o pega un emoji (Win + .) y Enter")
         self.custom.setFont(emoji_font(12))
-        self.custom.textChanged.connect(self._on_custom_changed)
+        self._settle = QTimer(self)
+        self._settle.setSingleShot(True)
+        self._settle.setInterval(SETTLE_MS)
+        self._settle.timeout.connect(self._on_custom)
+        self.custom.textChanged.connect(lambda _text: self._settle.start())   # lo escrito o lo que inserta Win + .
         self.custom.returnPressed.connect(self._on_custom)
         column.addWidget(self.custom)
 
-    def _on_custom_changed(self, text: str) -> None:
-        """Apenas llega un emoji al cuadro (lo escrito o lo que inserta Win + .), se elige sin esperar a Enter."""
-        if self._on_custom():
-            return
-
-    def _on_custom(self) -> bool:
+    def _on_custom(self) -> None:
+        """Elige el primer emoji del cuadro (con Enter, o solo cuando ya termino de llegar)."""
+        self._settle.stop()
         char = first_emoji(self.custom.text())
-        if not char:
-            return False
-        self.custom.clear()
-        self.chosen.emit(char)
-        return True
+        if char:
+            self.custom.clear()
+            self.chosen.emit(char)
 
 
 class EmojiPickerDialog(QDialog):
@@ -96,4 +100,5 @@ class EmojiPickerDialog(QDialog):
         self.show()
         self.raise_()
         self.activateWindow()
+        self.picker.custom.clear()   # nada de restos de la vez anterior
         self.picker.custom.setFocus()

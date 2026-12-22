@@ -40,7 +40,7 @@ def fake_renderer():
 @pytest.mark.parametrize("text, expected", [
     ("👍", "👍"), ("  👍 texto", "👍"), ("👍🏽", "👍🏽"), ("❤️x", "❤️"), ("1️⃣", "1️⃣"),
     ("🇲🇽🇲🇽", "🇲🇽"), ("👨‍💻!", "👨‍💻"), ("", ""), ("   ", ""),
-    ("hola", ""), ("texto 👍 mas", "👍"), ("a1b2", ""), ("©", ""),
+    ("hola", ""), ("texto 👍 mas", "👍"), ("a1b2", ""), ("©", ""), ("©️", "©️"), ("™️", "™️"),
 ])
 def test_first_emoji_toma_el_primero_con_sus_modificadores(text, expected):
     assert emoji.first_emoji(text) == expected
@@ -263,7 +263,10 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 from ui.annotate.controller import STICKY_TOOLS, Tool
-from ui.annotate.emoji_picker import EmojiPicker
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtTest import QTest
+from ui.annotate.emoji_picker import SETTLE_MS, EmojiPicker
 from ui.annotate.tab import AnnotateTab
 
 
@@ -373,3 +376,16 @@ def test_las_capas_ordenan_sellos_con_iconos_y_flechas(tab):
     items = [E, Icon("i1", (10.0, 10.0)), replace(E, id="e2")]
     assert layer_of(E) == "annotation"
     assert [i.id for i in reorder(items, {"e1"}, Order.FRONT)] == ["i1", "e2", "e1"]
+
+
+@pytest.mark.parametrize("char", ["👍🏽", "❤️", "👨‍👩‍👧", "🏳️‍🌈", "🇲🇽"])
+def test_un_emoji_compuesto_que_llega_caracter_por_caracter_no_se_corta(qapp, char):
+    picker = EmojiPicker()
+    vistos = []
+    picker.chosen.connect(vistos.append)
+    for code_point in char:     # asi lo entrega el panel de emojis de Windows: una pulsacion por caracter
+        QApplication.sendEvent(picker.custom, QKeyEvent(QEvent.KeyPress, 0, Qt.NoModifier, code_point))
+        QApplication.processEvents()
+    assert vistos == []                                  # todavia no elige: puede faltar parte
+    QTest.qWait(SETTLE_MS + 150)
+    assert vistos == [char] and picker.custom.text() == ""

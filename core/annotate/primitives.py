@@ -432,6 +432,54 @@ def marker_box(m: Marker) -> Rect:
     return m.rect
 
 
+OVAL_SHAPES = (MarkerShape.OVAL, MarkerShape.SKETCH_OVAL)   # los marcos que se pueden girar
+OVAL_POINTS = 96
+
+
+def marker_angle(m: Marker) -> float:
+    """Grados de giro que se aplican de verdad: solo los ovalos giran (un angulo guardado se ignora en las otras formas)."""
+    return m.angle % 360.0 if m.shape in OVAL_SHAPES else 0.0
+
+
+def rotate_point(p: Point, center: Point, degrees: float) -> Point:
+    """`p` girado `degrees` (horario en pantalla, con y hacia abajo) alrededor de `center`."""
+    if not degrees:
+        return p
+    a = math.radians(degrees)
+    cos, sin = math.cos(a), math.sin(a)
+    dx, dy = p[0] - center[0], p[1] - center[1]
+    return center[0] + dx * cos - dy * sin, center[1] + dx * sin + dy * cos
+
+
+def marker_outline_box(m: Marker) -> Rect:
+    """Caja derecha que envuelve la forma tal como se ve (con el giro): de ella salen la flecha y los limites."""
+    box = marker_box(m)
+    angle = marker_angle(m)
+    if not angle:
+        return box
+    a = math.radians(angle)
+    rx, ry = box.w / 2, box.h / 2
+    hw = math.hypot(rx * math.cos(a), ry * math.sin(a))
+    hh = math.hypot(rx * math.sin(a), ry * math.cos(a))
+    cx, cy = box.center
+    return Rect(cx - hw, cy - hh, 2 * hw, 2 * hh)
+
+
+def _ellipse_points(center: Point, rx: float, ry: float) -> tuple[Point, ...]:
+    cx, cy = center
+    return tuple((cx + rx * math.cos(math.tau * i / OVAL_POINTS), cy + ry * math.sin(math.tau * i / OVAL_POINTS))
+                 for i in range(OVAL_POINTS))
+
+
+def _place_oval(m: Marker, points: Sequence[Point]) -> tuple[Point, ...]:
+    """Lleva los puntos de un ovalo derecho a como se ve: primero el espejo (brochada) y despues el giro."""
+    center = marker_box(m).center
+    if m.flip and m.shape is MarkerShape.SKETCH_OVAL:
+        points = [(2 * center[0] - x, y) for x, y in points]
+    angle = marker_angle(m)
+    return tuple(rotate_point(p, center, angle) for p in points)
+
+
 def _sketch_phases(m: Marker) -> tuple[float, float, float, float]:
     """Fases del ovalo a mano: dependen del id, asi cada marco tiembla distinto pero siempre igual entre repintados."""
     rng = random.Random(zlib.crc32(m.id.encode("utf-8")))
@@ -479,7 +527,7 @@ def marker_arrow(m: Marker, doc: AnnotationDoc, scale: float) -> tuple[Point, Po
         return None
     if m.custom_arrow:
         return m.arrow_start, m.arrow_tip
-    return _marker_arrow_points(marker_box(m), side, scale, marker_arrow_length_factor(m))
+    return _marker_arrow_points(marker_outline_box(m), side, scale, marker_arrow_length_factor(m))
 
 
 def marker_route_arrow(m: Marker, start: Point, tip: Point) -> Arrow:
@@ -573,20 +621,26 @@ def marker_primitives(
                 out.append(PRect(m.rect.inflate(o), glow_color, ring_w, op, rx + o))
             elif m.shape is MarkerShape.CIRCLE:
                 out.append(PCircle(box.center, box.w / 2 + o, None, glow_color, ring_w, opacity=op))
+            elif m.shape is MarkerShape.OVAL:
+                ring = _place_oval(m, _ellipse_points(box.center, box.w / 2 + o, box.h / 2 + o))
+                out.append(PPolygon(ring, None, glow_color, ring_w, op))
             else:
                 pts = sketch_oval_points(box.center, box.w / 2 + o, box.h / 2 + o, phases)
-                out.append(PPolyline(pts, glow_color, ring_w, op))
+                out.append(PPolyline(_place_oval(m, pts), glow_color, ring_w, op))
     if m.shape is MarkerShape.RECT:
         out.append(PRect(m.rect, stroke, sw, 1.0, rx))
     elif m.shape is MarkerShape.CIRCLE:
         out.append(PCircle(box.center, box.w / 2, None, stroke, sw))
+    elif m.shape is MarkerShape.OVAL:
+        out.append(PPolygon(_place_oval(m, _ellipse_points(box.center, box.w / 2, box.h / 2)), None, stroke, sw))
     else:
-        out.append(PPolygon(brush_oval.outline(box.center, box.w / 2, box.h / 2, phases, sw), stroke, None))   # brocha rellena
+        brush = brush_oval.outline(box.center, box.w / 2, box.h / 2, phases, sw)
+        out.append(PPolygon(_place_oval(m, brush), stroke, None))   # brocha rellena
     if side is not ArrowSide.NONE:
         if m.custom_arrow:
             start, tip = m.arrow_start, m.arrow_tip
         else:
-            start, tip = _marker_arrow_points(box, side, scale, marker_arrow_length_factor(m))
+            start, tip = _marker_arrow_points(marker_outline_box(m), side, scale, marker_arrow_length_factor(m))
         out.extend(_line_parts(
             start, tip, scale, m.glow, arrow_color, glow_color, m.arrow_width, glow_strength=m.glow_strength,
             glow_size=m.glow_size, path=marker_arrow_path(m, start, tip), body=m.arrow_body, head_size=m.arrow_head_size,
@@ -870,7 +924,7 @@ def magnifier_primitives(m: Magnifier, scale: float, palette: Palette = BRAND_PA
 def item_bounds(item: Annotation, scale: float) -> Rect | None:
     """Caja aproximada de una anotacion, para evitar que las flechas se pisen."""
     if isinstance(item, Marker):
-        return marker_box(item).inflate(style.glow_rings(item.glow_strength, item.glow_size)[-1][0] * scale)
+        return marker_outline_box(item).inflate(style.glow_rings(item.glow_strength, item.glow_size)[-1][0] * scale)
     if isinstance(item, Arrow):
         x0, x1 = sorted((item.start[0], item.end[0]))
         y0, y1 = sorted((item.start[1], item.end[1]))
@@ -901,7 +955,7 @@ def resolve_arrow_side(
     if marker.arrow is not ArrowSide.AUTO:
         return marker.arrow
     area = region or Rect(0.0, 0.0, float(image_size[0]), float(image_size[1]))
-    r = marker_box(marker)
+    r = marker_outline_box(marker)
     factor = marker_arrow_length_factor(marker)
     needed = (style.ARROW_GAP + style.ARROW_LENGTH * factor + style.ARROW_HEAD * factor) * scale
     free = {

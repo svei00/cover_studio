@@ -931,6 +931,13 @@ con campos de los dataclasses (un parametro llamado `text` ya causo ese bug).
   mismo: por eso el pintor de Qt lo dibuja con `Qt.WindingFill` (como el SVG, regla "no cero"); con la regla par-impar por defecto
   las dos pasadas dejarian un hueco. El resplandor sigue siendo anillos de `PPolyline` sobre la linea central. Los proyectos
   viejos con `sketch-oval` abren con la forma nueva (el dato es solo la forma).
+- **Ovalo regular y giro (2026-12-22)**: `MarkerShape.OVAL` (ovalo con las proporciones del rectangulo). Los dos ovalos
+  (`OVAL_SHAPES`) giran: `Marker.angle` (grados, horario, alrededor del centro de `rect`) y, solo en la brochada, `Marker.flip`
+  (espejo, antes del giro). `rect` sigue siendo el marco SIN girar; lo que se ve sale de girar los puntos (`_place_oval`), y la
+  flecha, los limites y la alineacion usan `marker_outline_box` (la caja derecha que envuelve el ovalo girado). En el lienzo: asa
+  azul redonda sobre el ovalo (`Handle.ROTATE`, iman en multiplos de 45), las 8 asas y el cuadro punteado giran con el, el
+  redimensionado se hace en el marco sin girar y deja quieto el lado opuesto, y el cursor de cada asa sigue su direccion. En el
+  panel: "Rotacion" y "Invertir (espejo)". Rectangulo y circulo ignoran el angulo guardado.
 - No hecho: asa de arrastre para el grosor o la punta en el lienzo; curva con dos asas (Bezier
   cubica) para formas en S.
 

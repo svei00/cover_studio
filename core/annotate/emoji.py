@@ -42,6 +42,7 @@ def _is_modifier(ch: str) -> bool:
 _RANGES = ((0x1F000, 0x1FAFF), (0x2600, 0x27BF), (0x2300, 0x23FF), (0x2B00, 0x2BFF), (0x2190, 0x21FF), (0x2900, 0x297F),
            (0x25A0, 0x25FF), (0x2460, 0x24FF))
 _SINGLES = frozenset({0x203C, 0x2049, 0x2139, 0x3030, 0x303D, 0x3297, 0x3299})   # sin (c) (R) ni TM: escritos a mano no son sellos
+_NEEDS_VS16 = frozenset({0x00A9, 0x00AE, 0x2122})   # (c) (R) TM solo cuentan cuando vienen como emoji (con VS16)
 
 
 def _starts_emoji(chars: Sequence[str], i: int) -> bool:
@@ -50,6 +51,8 @@ def _starts_emoji(chars: Sequence[str], i: int) -> bool:
     cp = ord(ch)
     if cp in _SINGLES or any(lo <= cp <= hi for lo, hi in _RANGES):
         return True
+    if cp in _NEEDS_VS16:
+        return chars[i + 1:i + 2] == [_VS16]
     if ch in "0123456789#*":
         rest = chars[i + 1:i + 3]
         return bool(rest) and (rest[0] == _KEYCAP or (rest[0] == _VS16 and len(rest) > 1 and rest[1] == _KEYCAP))

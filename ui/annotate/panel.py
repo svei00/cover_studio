@@ -174,6 +174,7 @@ BODY_LABELS = {ArrowBody.UNIFORM: "Parejo", ArrowBody.TAPERED: "Conico"}
 MARKER_SHAPE_LABELS = {
     MarkerShape.RECT: "Rectangulo",
     MarkerShape.CIRCLE: "Circulo",
+    MarkerShape.OVAL: "Ovalo",
     MarkerShape.SKETCH_OVAL: "Ovalo a mano",
 }
 BRACKET_KIND_LABELS = {
@@ -726,9 +727,20 @@ class PropertiesPanel(QWidget):
         self._marker_box_shape = QComboBox()
         for shape, label in MARKER_SHAPE_LABELS.items():
             self._marker_box_shape.addItem(label, shape.value)
-        self._marker_box_shape.setToolTip("Forma del marco: rectangulo, circulo u ovalo dibujado a mano")
+        self._marker_box_shape.setToolTip("Forma del marco: rectangulo, circulo, ovalo u ovalo dibujado a mano")
         self._marker_box_shape.currentIndexChanged.connect(lambda _i: self._on_marker_box_shape_changed())
         self._field_row(form, "Forma", self._marker_box_shape, "shape", MarkerShape.RECT)
+        self._marker_angle = QSpinBox()
+        self._marker_angle.setRange(0, 359)
+        self._marker_angle.setWrapping(True)
+        self._marker_angle.setSuffix(" \u00b0")
+        self._marker_angle.setToolTip("Giro del ovalo (tambien arrastrando su circulo azul)")
+        self._marker_angle.valueChanged.connect(lambda v: self._apply(angle=float(v)))
+        self._marker_angle_row = self._field_row(form, "Rotacion", self._marker_angle, "angle", 0.0)
+        self._marker_flip = QCheckBox("Invertir (espejo)")
+        self._marker_flip.setToolTip("Voltea la brochada: el rabito sale por la izquierda")
+        self._marker_flip.toggled.connect(lambda on: self._apply(flip=on))
+        form.addRow(self._marker_flip)
         self._marker_arrow = QComboBox()
         for side, label in ARROW_LABELS.items():
             self._marker_arrow.addItem(label, side.value)
@@ -1625,6 +1637,11 @@ class PropertiesPanel(QWidget):
                 self._pages.setCurrentIndex(_PAGE_MARKER)
                 self._title.setText("Marcador")
                 self._set_combo(self._marker_box_shape, item.shape.value)
+                if self._marker_angle.value() != round(item.angle) % 360:
+                    self._marker_angle.setValue(round(item.angle) % 360)
+                self._marker_flip.setChecked(item.flip)
+                self._marker_form.setRowVisible(self._marker_angle_row, item.shape in (MarkerShape.OVAL, MarkerShape.SKETCH_OVAL))
+                self._marker_form.setRowVisible(self._marker_flip, item.shape is MarkerShape.SKETCH_OVAL)
                 self._set_combo(self._marker_arrow, item.arrow.value)
                 self._marker_arrow_reset.setVisible(item.custom_arrow and not group)
                 self._marker_arrow_hint.setVisible(item.arrow is not ArrowSide.NONE)

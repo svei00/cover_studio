@@ -4,6 +4,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pathlib import Path
 
+from dataclasses import replace
+
 import pytest
 
 from core.annotate import edit
@@ -22,7 +24,9 @@ from core.annotate.primitives import (
     PPolygon,
     PPolyline,
     PRect,
+    marker_angle,
     marker_arrow,
+    marker_outline_box,
     marker_primitives,
 )
 from core.annotate.style import DYNAMIC_ARROW_WIDTH, DYNAMIC_HEAD_SIZE, GLOW_GOLD, MARKER_STROKE, RED
@@ -239,3 +243,105 @@ def test_un_marco_viejo_sin_flecha_tambien_estrena_la_dinamica_al_agregarla(tab)
     assert m.arrow is ArrowSide.LEFT
     assert m.arrow_body is ArrowBody.TAPERED and m.arrow_width == DYNAMIC_ARROW_WIDTH
     assert m.arrow_head_size == DYNAMIC_HEAD_SIZE and m.arrow_shadow
+
+
+# --- ovalo regular y giro ----------------------------------------------------
+
+
+def _poly(m):
+    prims = marker_primitives(m, 1.0, ArrowSide.NONE)
+    return [p for p in prims if isinstance(p, PPolygon) and (p.stroke == RED or p.fill == RED)][0].points
+
+
+def _size(points):
+    xs, ys = [x for x, _ in points], [y for _, y in points]
+    return max(xs) - min(xs), max(ys) - min(ys)
+
+
+def test_el_ovalo_regular_toma_las_proporciones_del_rectangulo():
+    m = Marker("m", RECT, ArrowSide.NONE, shape=MarkerShape.OVAL, glow=False)
+    assert _size(_poly(m)) == pytest.approx((200.0, 80.0))
+    loaded = item_from_dict(item_to_dict(m))
+    assert loaded.shape is MarkerShape.OVAL
+
+
+@pytest.mark.parametrize("shape", [MarkerShape.OVAL, MarkerShape.SKETCH_OVAL])
+def test_girar_90_grados_deja_el_ovalo_vertical_sobre_el_mismo_centro(shape):
+    flat = Marker("m", RECT, ArrowSide.NONE, shape=shape, glow=False)
+    tall = Marker("m", RECT, ArrowSide.NONE, shape=shape, glow=False, angle=90.0)
+    w, h = _size(_poly(flat))
+    assert _size(_poly(tall)) == pytest.approx((h, w))
+    assert marker_outline_box(tall).center == pytest.approx(CENTER)
+    assert (marker_outline_box(tall).w, marker_outline_box(tall).h) == pytest.approx((80.0, 200.0))
+
+
+def test_el_giro_y_el_espejo_se_guardan_y_un_valor_raro_no_rompe():
+    m = Marker("m", RECT, shape=MarkerShape.SKETCH_OVAL, angle=135.0, flip=True)
+    assert item_from_dict(item_to_dict(m)) == m
+    bad = dict(item_to_dict(m), angle="x", flip="si")
+    loaded = item_from_dict(bad)
+    assert loaded.angle == 0.0 and loaded.flip is False
+
+
+def test_el_rectangulo_y_el_circulo_ignoran_el_giro():
+    for shape in (MarkerShape.RECT, MarkerShape.CIRCLE):
+        m = Marker("m", RECT, shape=shape, angle=90.0)
+        assert marker_angle(m) == 0.0
+        assert marker_primitives(m, 1.0, ArrowSide.TOP) == marker_primitives(replace(m, angle=0.0), 1.0, ArrowSide.TOP)
+        assert edit.Handle.ROTATE not in edit.item_handles(m)
+
+
+def test_el_espejo_voltea_la_brochada():
+    m = Marker("m", RECT, ArrowSide.NONE, shape=MarkerShape.SKETCH_OVAL, glow=False)
+    mirrored = _poly(replace(m, flip=True))
+    for (x1, y1), (x2, y2) in zip(_poly(m), mirrored):
+        assert x2 == pytest.approx(2 * CENTER[0] - x1) and y2 == pytest.approx(y1)
+
+
+def test_el_asa_azul_gira_el_ovalo_con_iman_en_los_angulos_rectos():
+    m = Marker("m", RECT, ArrowSide.NONE, shape=MarkerShape.OVAL)
+    handle = edit.item_handles(m)[edit.Handle.ROTATE]
+    assert handle == pytest.approx((200.0, 100.0 - edit.ROTATE_HANDLE_GAP))
+    assert edit.resize_item(m, edit.Handle.ROTATE, (300.0, 142.0)).angle == 90.0      # casi a la derecha: iman
+    assert edit.resize_item(m, edit.Handle.ROTATE, (200.0, 300.0)).angle == 180.0     # abajo: invertido
+    assert edit.resize_item(m, edit.Handle.ROTATE, (100.0, 140.0)).angle == 270.0
+    assert edit.resize_item(m, edit.Handle.ROTATE, (250.0, 60.0)).angle == pytest.approx(32.0)
+
+
+def test_redimensionar_un_ovalo_girado_deja_quieto_el_lado_opuesto():
+    m = Marker("m", RECT, ArrowSide.NONE, shape=MarkerShape.OVAL, angle=90.0)
+    handles = edit.item_handles(m)
+    anchor, grabbed = handles[edit.Handle.W], handles[edit.Handle.E]     # girado 90: W queda arriba y E abajo
+    assert grabbed == pytest.approx((200.0, 240.0)) and anchor == pytest.approx((200.0, 40.0))
+    bigger = edit.resize_item(m, edit.Handle.E, (200.0, 290.0))
+    after = edit.item_handles(bigger)
+    assert after[edit.Handle.W] == pytest.approx(anchor) and after[edit.Handle.E] == pytest.approx((200.0, 290.0))
+    assert (bigger.rect.w, bigger.rect.h) == pytest.approx((250.0, 80.0)) and bigger.angle == 90.0
+
+
+def test_un_ovalo_girado_se_agarra_y_se_flecha_por_donde_se_ve():
+    m = Marker("m", RECT, ArrowSide.TOP, shape=MarkerShape.OVAL, angle=90.0)
+    assert edit.hit_item(m, (200.0, 40.0), 4.0, 1.0)          # el borde de arriba ya girado
+    assert not edit.hit_item(m, (100.0, 140.0), 4.0, 1.0)     # donde estaba antes de girar, ya no
+    start, tip = marker_arrow(m, _doc(m), 1.0)
+    assert tip == pytest.approx((200.0, 34.0))
+    assert edit.cursor_handle(m, edit.Handle.N) is edit.Handle.E
+
+
+def test_arrastrar_el_asa_azul_en_la_herramienta_gira_el_marco_y_el_panel_lo_muestra(tab):
+    tab.controller.set_marker_shape(MarkerShape.OVAL)
+    tab.controller.set_tool(Tool.MARKER_PLAIN)
+    tab.controller.press((100.0, 100.0), 4.0)
+    tab.controller.move((300.0, 180.0))
+    tab.controller.release((300.0, 180.0))
+    m = tab.doc.items[0]
+    tab.controller.set_tool(Tool.SELECT)
+    tab.controller.select(m.id)
+    start = edit.item_handles(m, scale=tab.controller.scale())[edit.Handle.ROTATE]
+    tab.controller.press(start, 4.0)
+    tab.controller.move((300.0, 140.0))
+    tab.controller.release((300.0, 140.0))
+    assert tab.doc.items[0].angle == 90.0 and tab.doc.items[0].rect == m.rect
+    assert tab.panel._marker_angle.value() == 90
+    tab.controller.undo()
+    assert tab.doc.items[0].angle == 0.0

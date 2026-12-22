@@ -8,13 +8,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QKeyEvent, QMouseEvent, QPainter, QPen, QWheelEvent
+from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QKeyEvent, QMouseEvent, QPainter, QPen, QPolygonF, QWheelEvent
 from PySide6.QtWidgets import QMenu, QSizePolicy, QWidget
 
 from core.annotate import crop as cropping
 from core.annotate import edit
-from core.annotate.model import Arrow, Rect
-from core.annotate.primitives import Primitive
+from core.annotate.model import Arrow, Marker, Rect
+from core.annotate.primitives import Primitive, marker_angle
 from core.annotate.style import CARD_FILL
 from ui.annotate.context_menu import build_context_menu
 from ui.annotate.controller import EditController, Tool
@@ -328,7 +328,11 @@ class AnnotateCanvas(QWidget):
             pen = QPen(QColor(SELECTION_COLOR), 1.5, Qt.DashLine)
             painter.setPen(pen)
             painter.setBrush(Qt.NoBrush)
-            for box in edit.selection_rects(item, self._controller.scale()):
+            tilted = isinstance(item, Marker) and marker_angle(item)
+            if tilted:   # el cuadro punteado gira con el ovalo, para que las asas queden sobre el
+                corners = (edit.Handle.NW, edit.Handle.NE, edit.Handle.SE, edit.Handle.SW)
+                painter.drawPolygon(QPolygonF([self.image_to_view(handles[h]) for h in corners]))
+            for box in [] if tilted else edit.selection_rects(item, self._controller.scale()):
                 top_left = self.image_to_view((box.x, box.y))
                 bottom_right = self.image_to_view((box.right, box.bottom))
                 painter.drawRect(QRectF(top_left, bottom_right).adjusted(-4, -4, 4, 4))
@@ -338,7 +342,8 @@ class AnnotateCanvas(QWidget):
         for handle, point in handles.items():
             c = self.image_to_view(point)
             box = QRectF(c.x() - half, c.y() - half, HANDLE_PX, HANDLE_PX)
-            if handle in (edit.Handle.CONN_START, edit.Handle.CONN_END, edit.Handle.MID, edit.Handle.FLIP):   # conector, Z e invertir: redondos y azules
+            if handle in (edit.Handle.CONN_START, edit.Handle.CONN_END, edit.Handle.MID, edit.Handle.FLIP,
+                          edit.Handle.ROTATE):   # conector, Z, invertir y girar: redondos y azules
                 painter.setBrush(QColor(SELECTION_COLOR))
                 painter.drawEllipse(box)
                 painter.setBrush(QColor("#FFFFFF"))

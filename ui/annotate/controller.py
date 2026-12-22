@@ -110,6 +110,7 @@ _HANDLE_CURSORS = {
     edit.Handle.CONN_START: Qt.CrossCursor, edit.Handle.CONN_END: Qt.CrossCursor,
     edit.Handle.MID: Qt.SizeAllCursor,
     edit.Handle.FLIP: Qt.SizeHorCursor,
+    edit.Handle.ROTATE: Qt.OpenHandCursor,
 }
 
 
@@ -837,7 +838,7 @@ class EditController(QObject):
         if selected is not None:
             handle = edit.hit_handle(selected, point, tol, self.marker_arrows(), self.scale())
             if handle is not None:
-                return _HANDLE_CURSORS[handle]
+                return _HANDLE_CURSORS[edit.cursor_handle(selected, handle)]
         if edit.hit_test(self.doc.items, point, tol, self.scale(), self.marker_arrows()) is not None:
             return Qt.SizeAllCursor
         return Qt.ArrowCursor

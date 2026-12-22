@@ -29,7 +29,9 @@ sincronizado con ellas:
   opacidad guardada; sin la clave abren al 100 %.
 - **Emoji en espejo y ovalo a mano (segunda tanda del 2026-12-18, aprobada)**: `Emoji.flip` + asa azul `Handle.FLIP` (arrastrarla al otro
   lado del centro invierte, como la Llave) + casilla "Invertir (espejo horizontal)" en el panel; JSON `flip`. El ovalo a mano es ahora
-  una brochada rellena de vuelta y media (2026-12-21, `core/annotate/brush_oval.py`; el pintor de Qt usa `Qt.WindingFill`). Tests:
+  una brochada rellena de vuelta y media (2026-12-21, `core/annotate/brush_oval.py`; el pintor de Qt usa `Qt.WindingFill`). Hay ademas ovalo regular, giro
+  de ambos ovalos con asa azul y espejo de la brochada (2026-12-22). El selector de emojis espera a que termine de llegar un emoji
+  compuesto (`SETTLE_MS` en `emoji_picker.py`). Las banderas salen como letras porque la fuente de Windows no las trae. Tests:
   `tests/test_annotate_emoji.py`, `tests/test_annotate_marker_shapes.py`.
 
 ## 1. Que hay (estado al cerrar la sesion anterior)
